@@ -386,7 +386,10 @@ def cmd_wandb_eval(a) -> None:
     manifest = json.loads(Path(a.manifest).read_text())
     counts = rollout_counts(Path(a.rollout_log))
     label = a.label
-    metrics = {f"eval/{label}/success_rate": counts["success_rate"], f"eval/{label}/runs": counts["runs"]}
+    metrics = {f"eval/{label}/success_rate": counts["success_rate"], f"eval/{label}/runs": counts["runs"],
+               # The code that evaluated, which can differ from the training commit of this run.
+               f"eval/{label}/git_commit": a.git_commit, f"eval/{label}/seed": counts["seed"],
+               f"eval/{label}/eval_file": counts["eval_file"], f"eval/{label}/eval_sha256": counts["eval_sha256"]}
     if a.compare_json and Path(a.compare_json).exists():
         comp = json.loads(Path(a.compare_json).read_text())
         for c in comp.get("comparisons", []):
@@ -396,7 +399,10 @@ def cmd_wandb_eval(a) -> None:
             metrics[f"eval/{label}/{spec}/in_dist_runs"] = n_in
             metrics[f"eval/{label}/{spec}/in_dist_success_rate"] = s_in / n_in if n_in else None
             metrics[f"eval/{label}/{spec}/out_dist_success_rate"] = s_out / n_out if n_out else None
-    run = wandb.init(entity=a.entity, project=a.project, id=manifest["wandb_run_id"], resume="allow")
+    # disable_git: resuming the training run must not replace its git commit (the training code) with
+    # the commit of the evaluation; that one goes to eval/<label>/git_commit above.
+    run = wandb.init(entity=a.entity, project=a.project, id=manifest["wandb_run_id"], resume="allow",
+                     settings=wandb.Settings(disable_git=True))
     images = {}
     for fig in sorted(glob.glob(str(Path(a.figures_dir) / "*.png")))[:12] if a.figures_dir else []:
         images[f"eval/{label}/figures/{Path(fig).stem}"] = wandb.Image(fig)
@@ -465,6 +471,7 @@ def main() -> None:
     we = sub.add_parser("wandb-eval")
     for k in ("manifest", "rollout-log", "entity", "project", "label"):
         we.add_argument(f"--{k}", required=True)
+    we.add_argument("--git-commit", required=True)
     we.add_argument("--compare-json")
     we.add_argument("--figures-dir")
 

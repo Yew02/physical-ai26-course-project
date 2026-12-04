@@ -33,7 +33,8 @@
 | 任何人都不能直接寫入已發佈的 dataset。每次錄製都存成新的貢獻資料集 `phy-ai-11/<task>-contrib-<who>-<method>-<time>`。 | 兩個人同時寫入同一份 dataset 可能把它弄壞，舊的實驗結果也會無法重現。 | `record.sh` 每次都建立新的 repo；HF org 權限設定為只有維護者能寫入正式 dataset。 |
 | 正式版本用 tag `v1`、`v2`…，發佈後永遠不再修改。 | 每次訓練都對應到固定的資料。 | `publish.sh` 遇到已存在的 tag 會拒絕執行。 |
 | 訓練只能指定 tag，不能用 `main`。 | 實驗跑到一半，資料不會被換掉。 | `train.sh --data` 只接受 `vN`。 |
-| 程式碼沒有 commit 或沒有 push 時，不產生任何結果。 | 每份 dataset、checkpoint 和評估都會記錄它對應的 git commit；commit 必須在 GitHub 上，其他人才能重現。 | `record.sh`、`publish.sh`、`train.sh` 遇到已追蹤檔案有未 commit 的修改，或 commit 還不在 `origin` 上時，會拒絕執行。 |
+| 程式碼沒有 commit 或沒有 push 時，不產生任何結果。 | 每份 dataset、checkpoint 和評估都會記錄它對應的 git commit；commit 必須在 GitHub 上，其他人才能重現。 | `record.sh`、`publish.sh`、`train.sh`、`eval.sh` 遇到已追蹤檔案有未 commit 的修改，或 commit 還不在 `origin` 上時，會拒絕執行。W&B 的 run 保留訓練時的 commit，每次評估另外記錄在 `eval/<label>/git_commit`。 |
+| 已推送的歷史永遠不改寫（不 force-push，不對已推送的 commit 做 squash 或 rebase）。 | dataset、checkpoint 和 W&B run 都指向某個 commit；改寫歷史會讓這些 commit 消失，結果就無法重現。 | 團隊約定；`main` 另有分支保護。PR 一律用 **Create a merge commit** 合併。 |
 | 每個 episode 都記錄它的來源（錄製方法、操作者、seed、commit），以及任務本身的成功條件有沒有通過。 | 報告要寫各錄製方法的比例；teleop 的 episode 是操作者自己按 N 存的，state machine 用的是自己較寬鬆的判斷。 | `record.sh` 寫入 `meta/provenance.jsonl`；`publish.sh` 會剔除沒通過成功條件的 episode。 |
 | 新版本發佈前要先有人看過。 | 涵蓋範圍的數字看不出夾取失敗或相機位置錯誤。 | `publish.sh` 先在本機建好資料並產生預覽圖，上傳（`--push`）是另一個獨立步驟。 |
 | 所有 run 都記錄到 W&B team `phy-ai-11`，每個任務一個 project，名稱和 tag 用固定格式。 | 不同人、不同資料版本的 run 可以互相比較。 | `train.sh` 自動設定 entity、project、名稱、tag 和備註；`eval.sh` 把評估結果寫回同一個 run。 |
