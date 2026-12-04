@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 from rdflib import RDF, URIRef
@@ -72,7 +73,18 @@ def _write_figures(args: argparse.Namespace, store, result, **kinds) -> None:
 def _write_json(args: argparse.Namespace, result) -> None:
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
-        args.json.write_text(json.dumps(result.to_dict(), indent=2) + "\n")
+        args.json.write_text(json.dumps(_jsonable(result.to_dict()), indent=2) + "\n")
+
+
+def _jsonable(value):
+    """Spec values parsed from Turtle (xsd:decimal) are Decimals and grid cells are tuple keys: make both JSON."""
+    if isinstance(value, dict):
+        return {(",".join(map(str, k)) if isinstance(k, tuple) else k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    if isinstance(value, Decimal):
+        return float(value)
+    return value
 
 
 def _print_reports(args: argparse.Namespace, reports: list[tuple[str, object]]) -> None:

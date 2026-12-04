@@ -73,7 +73,7 @@ case "${MODE}" in
         # Idempotent start: a retried call must not start the job twice. A PID file, not pgrep -f:
         # the command line of this very snippet contains the job's path and would match itself.
         PIDF="/content/jobs/${NAME}.pid"
-        remote_sh "if [ -f ${PIDF} ] && kill -0 \$(cat ${PIDF}) 2>/dev/null; then echo already running ${NAME} pid=\$(cat ${PIDF}); else ${EXPORTS} nohup bash /content/jobs/${NAME}.sh </dev/null > /content/logs/${NAME}.log 2>&1 & echo \$! > ${PIDF}; echo started ${NAME} pid=\$!, log /content/logs/${NAME}.log; fi"
+        remote_sh "if [ -f ${PIDF} ] && kill -0 \$(cat ${PIDF}) 2>/dev/null; then echo already running ${NAME} pid=\$(cat ${PIDF}); else export MPLBACKEND=Agg; ${EXPORTS} nohup bash /content/jobs/${NAME}.sh </dev/null > /content/logs/${NAME}.log 2>&1 & echo \$! > ${PIDF}; echo started ${NAME} pid=\$!, log /content/logs/${NAME}.log; fi"
         ;;
     log)
         remote_sh "tail -n ${2:-40} /content/logs/$1.log"

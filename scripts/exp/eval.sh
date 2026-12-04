@@ -11,6 +11,7 @@
 #   --seed N          evaluation seed (default EVAL_SEED of the task; keep it fixed to compare checkpoints)
 #   --num_envs N      parallel environments (default 1)
 #   --videos N        save MP4s (front | wrist) of the first N episodes to <out>/videos (default 6, 0 = none)
+#   --reuse DIR       skip the rollout and redo the compare / W&B steps of an earlier eval output folder
 #   -- <args>         passed to scripts/rollout.py unchanged
 #
 # The rollout uses EVAL_FILE unchanged (course evaluation). The compare step uses the filled-in specs in
@@ -19,7 +20,7 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 
-TASK="" RUN="" CKPT=last ROUNDS="" SEED="" NUM_ENVS=1 VIDEOS=6 EXTRA=()
+TASK="" RUN="" CKPT=last ROUNDS="" SEED="" NUM_ENVS=1 VIDEOS=6 REUSE="" EXTRA=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --task) TASK="$2"; shift 2 ;;
@@ -29,8 +30,9 @@ while [ $# -gt 0 ]; do
         --seed) SEED="$2"; shift 2 ;;
         --num_envs) NUM_ENVS="$2"; shift 2 ;;
         --videos) VIDEOS="$2"; shift 2 ;;
+        --reuse) REUSE="$2"; shift 2 ;;
         --) shift; EXTRA=("$@"); break ;;
-        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
         *) die "unknown option $1 (see --help)" ;;
     esac
 done
@@ -53,6 +55,11 @@ fi
 POLICY_TYPE="$(exp_tool policy-type --checkpoint "${CK}")"
 DATA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dataset_version"])' "${MANIFEST}")"
 LABEL="${CKPT}_seed${SEED}_n${ROUNDS}"
+if [ -n "${REUSE}" ]; then
+    OUT="$(cd "${REUSE}" && pwd)"
+    [ -f "${OUT}/rollout.out" ] || die "${REUSE} has no rollout.out"
+    info "reusing the rollout in ${OUT}"
+else
 OUT="${EXP_ROOT}/outputs/eval/${RUN}/${LABEL}_$(utc_stamp)"
 mkdir -p "${OUT}"
 
@@ -65,7 +72,8 @@ info "rollout ${RUN} (${POLICY_TYPE}, data ${DATA}) on ${EVAL_FILE}, seed ${SEED
         --eval_rounds="${ROUNDS}" --seed="${SEED}" --num_envs="${NUM_ENVS}" \
         --video_dir="${OUT}/videos" --video_episodes="${VIDEOS}" \
         "${EXTRA[@]+"${EXTRA[@]}"}" 2>&1 | tee "${OUT}/rollout.out"
-)
+) || true  # Isaac Sim often segfaults (139) on exit after a complete rollout; the log below is the check
+fi
 LOG="$(grep -ao 'per-episode log: [^ ;]*' "${OUT}/rollout.out" | head -1 | awk '{print $3}')"
 [ -n "${LOG}" ] && [ -f "${LOG}" ] || die "rollout wrote no log (see ${OUT}/rollout.out)"
 cp "${LOG}" "${OUT}/rollout.jsonl"
