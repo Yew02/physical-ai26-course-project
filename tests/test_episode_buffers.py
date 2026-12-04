@@ -78,3 +78,33 @@ def test_discard_all_removes_unsaved_images(tmp_path: Path) -> None:
     buffers.discard_all()
     assert not list((root / "images").rglob("*.png"))
     assert buffers.frames(0) == buffers.frames(3) == 0
+
+
+@pytest.mark.parametrize("workers", ["8", "0"])
+def test_save_many_encodes_in_parallel_with_the_same_result(tmp_path: Path, monkeypatch, workers: str) -> None:
+    """save_many keeps the order, removes the frames, and gives the same dataset as sequential encoding."""
+    monkeypatch.setenv("LEROBOT_PARALLEL_ENCODE", workers)
+    root = tmp_path / "ds"
+    dataset = make_dataset(root)
+    dataset.start_image_writer(num_processes=0, num_threads=4)  # as the recorder does
+    buffers = EpisodeBuffers(dataset)
+    lengths = {0: 3, 1: 5, 2: 4, 3: 2}
+    for step in range(5):
+        for env_id, n in lengths.items():
+            if step < n:
+                buffers.add_frame(env_id, frame(env_id, step, f"task of env {env_id}"))
+    assert buffers.save_many([3, 1, 0]) == [3, 1, 0]  # env 2 failed: not given
+    buffers.discard(2)
+    assert buffers.save_many([2]) == []  # nothing left
+    dataset.finalize()
+    dataset.stop_image_writer()
+
+    assert not list(root.rglob("*.png"))
+    loaded = lerobot_dataset.LeRobotDataset("test/multi_env", root=root)
+    assert loaded.meta.total_episodes == 3 and loaded.meta.total_frames == 2 + 5 + 3
+    episodes = np.asarray(loaded.hf_dataset["episode_index"])
+    states = np.stack(loaded.hf_dataset["observation.state"])
+    assert [sorted(set(states[episodes == e, 0])) for e in range(3)] == [[3], [1], [0]]
+    for i, expected in ((0, 40 * 3), (2, 40 * 1), (7, 0)):  # first frames of envs 3, 1, 0
+        image = loaded[i]["observation.images.front"]
+        assert abs(float(image.mean()) * 255 - expected) < 4
