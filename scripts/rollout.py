@@ -144,6 +144,15 @@ parser.add_argument(
     help="Path to the local LeRobot checkpoint.",
 )
 parser.add_argument(
+    "--video_dir",
+    type=str,
+    default=None,
+    help="Optional: write MP4s (front | wrist) of the first --video_episodes episodes to this folder.",
+)
+parser.add_argument(
+    "--video_episodes", type=int, default=0, help="Number of episodes recorded to --video_dir (default 0)."
+)
+parser.add_argument(
     "--debug_policy_shapes",
     action="store_true",
     help="Print observation and action tensor shapes around each local LeRobot inference call.",
@@ -640,6 +649,11 @@ def main():
     # and ignore any further activity until the round ends.
     num_envs = env.num_envs
     success_count, episodes_done = 0, 0
+    video = None
+    if args_cli.video_dir and args_cli.video_episodes > 0:
+        from simulator.utils.rollout_video import RolloutVideoRecorder
+
+        video = RolloutVideoRecorder(args_cli.video_dir, args_cli.video_episodes)
     # The first round starts from the reset above, which already produced obs_dict.
     needs_reset = False
     while simulation_app.is_running():
@@ -668,6 +682,8 @@ def main():
         controller.reset()
         done_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
         success_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
+        if video is not None:
+            video.start_round(episodes_done, batch)
 
         while simulation_app.is_running():
             with torch.inference_mode():
@@ -678,6 +694,8 @@ def main():
                 policy_obs_dict = preprocess_obs_dict(
                     obs_dict["policy"], language_instruction
                 )
+                if video is not None:
+                    video.add(policy_obs_dict, done_mask)
                 actions = policy.get_action(policy_obs_dict).to(env.device)
                 obs_dict, _, reset_terminated, reset_time_outs, _ = env.step(actions)
 
@@ -695,6 +713,10 @@ def main():
             instruction = language_instruction[e] if isinstance(language_instruction, list) else language_instruction
             rollout_log.write_episode(episodes_done + e, status, round_factors[e], instruction)
         rollout_log.flush()
+        if video is not None:
+            video.end_round({
+                e: "succeeded" if success_mask[e] else "failed" if done_mask[e] else "aborted" for e in range(batch)
+            })
 
         round_success = int(success_mask[:batch].sum().item())
         success_count += round_success

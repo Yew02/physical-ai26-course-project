@@ -56,7 +56,7 @@ def test_interleaved_envs_save_in_finish_order_and_failed_ones_leave_nothing(tmp
     dataset.finalize()
 
     assert not list(root.rglob("*.png"))  # temporary frames removed after encoding
-    loaded = lerobot_dataset.LeRobotDataset("test/multi_env", root=root)
+    loaded = lerobot_dataset.LeRobotDataset("test/multi_env", root=root, video_backend="pyav")  # no system FFmpeg needed
     assert loaded.meta.total_episodes == 3 and loaded.meta.total_frames == 4 + 5 + 2
     episodes = np.asarray(loaded.hf_dataset["episode_index"])
     states = np.stack(loaded.hf_dataset["observation.state"])
@@ -77,4 +77,47 @@ def test_discard_all_removes_unsaved_images(tmp_path: Path) -> None:
     buffers.add_frame(3, frame(3, 0, "t"))
     buffers.discard_all()
     assert not list((root / "images").rglob("*.png"))
+    assert not episode_buffers._FRAMES
     assert buffers.frames(0) == buffers.frames(3) == 0
+
+
+@pytest.mark.parametrize("frames", ["memory", "png", "low_memory"])
+@pytest.mark.parametrize("workers", ["8", "0"])
+def test_save_many_encodes_in_parallel_with_the_same_result(tmp_path: Path, monkeypatch, workers: str, frames: str) -> None:
+    """save_many keeps the order, removes the frames, and gives the same dataset in every mode
+    (frames in memory, as PNG files, or partly on disk when memory runs low; parallel or sequential encoding)."""
+    monkeypatch.setenv("LEROBOT_PARALLEL_ENCODE", workers)
+    monkeypatch.setenv("LEROBOT_FRAMES_IN_MEMORY", "0" if frames == "png" else "1")
+    in_memory = "1" if frames == "memory" else "0"
+    if frames == "low_memory":  # every other frame finds the memory low and goes to disk
+        calls = iter(range(1000))
+        monkeypatch.setattr(episode_buffers._MemoryGuard, "low", lambda self: next(calls) % 2 == 1)
+    root = tmp_path / "ds"
+    dataset = make_dataset(root)
+    dataset.start_image_writer(num_processes=0, num_threads=4)  # as the recorder does
+    buffers = EpisodeBuffers(dataset)
+    lengths = {0: 3, 1: 5, 2: 4, 3: 2}
+    for step in range(5):
+        for env_id, n in lengths.items():
+            if step < n:
+                buffers.add_frame(env_id, frame(env_id, step, f"task of env {env_id}"))
+    if in_memory == "1":
+        assert not list(root.rglob("*.png")) and len(episode_buffers._FRAMES) == 14  # nothing written yet
+    assert buffers.save_many([3, 1, 0]) == [3, 1, 0]  # env 2 failed: not given
+    buffers.discard(2)
+    assert buffers.save_many([2]) == []  # nothing left
+    dataset.finalize()
+    dataset.stop_image_writer()
+
+    assert not list(root.rglob("*.png")) and not episode_buffers._FRAMES  # files and memory released
+    loaded = lerobot_dataset.LeRobotDataset("test/multi_env", root=root, video_backend="pyav")  # no system FFmpeg needed
+    assert loaded.meta.total_episodes == 3 and loaded.meta.total_frames == 2 + 5 + 3
+    # the stats sampled the right frames: values 120-121 (env 3), 40-44 (env 1), 0-2 (env 0), mean 45.4
+    mean = float(np.mean(loaded.meta.stats["observation.images.front"]["mean"])) * 255
+    assert abs(mean - 45.4) < 3
+    episodes = np.asarray(loaded.hf_dataset["episode_index"])
+    states = np.stack(loaded.hf_dataset["observation.state"])
+    assert [sorted(set(states[episodes == e, 0])) for e in range(3)] == [[3], [1], [0]]
+    for i, expected in ((0, 40 * 3), (2, 40 * 1), (7, 0)):  # first frames of envs 3, 1, 0
+        image = loaded[i]["observation.images.front"]
+        assert abs(float(image.mean()) * 255 - expected) < 4

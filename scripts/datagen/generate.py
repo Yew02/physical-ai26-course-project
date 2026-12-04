@@ -50,6 +50,12 @@ parser.add_argument("--quality", action="store_true", help="Whether to enable qu
 parser.add_argument("--use_lerobot_recorder", action="store_true", help="Whether to use lerobot recorder.")
 parser.add_argument("--lerobot_dataset_repo_id", type=str, default=None, help="Lerobot Dataset repository ID.")
 parser.add_argument("--lerobot_dataset_fps", type=int, default=60, help="Lerobot Dataset frames per second (one frame per env.step at 60 Hz).")
+parser.add_argument(
+    "--success_log",
+    type=str,
+    default=None,
+    help="Optional JSONL file: the task's own success term per saved episode (see simulator.utils.success_log).",
+)
 
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
@@ -69,6 +75,7 @@ from leisaac.enhance.managers import EnhanceDatasetExportMode, StreamingRecorder
 from simulator.datagen.state_machine.cup_stacking import CupStackingStateMachine
 from simulator.datagen.state_machine.cutlery_arrangement import CutleryArrangementStateMachine
 from simulator.datagen.state_machine.toy_blocks_collection import ToyBlocksCollectionStateMachine
+from simulator.utils.success_log import SuccessLog, capture_success_term
 
 # Maps gym task id → (StateMachineClass, device_type)
 TASK_REGISTRY = {
@@ -202,6 +209,7 @@ def _on_episode_done(
     resume_recorded_demo_count,
     current_recorded_demo_count,
     start_record_state,
+    success_log=None,
 ):
     """Handle end-of-episode logic.
 
@@ -230,6 +238,9 @@ def _on_episode_done(
         start_record_state = False
 
     if args_cli.record and success:
+        if success_log is not None:
+            # The task's own success term for every env about to be saved (the state machine judged them).
+            success_log.write(env, [i for i, ok in enumerate(successes) if ok])
         auto_terminate(env, success_mask)
         current_recorded_demo_count += sum(successes)
     else:
@@ -288,12 +299,16 @@ def main():
     episodes = list(range(args_cli.num_demos))
 
     is_direct_env = "Direct" in task_name
+    success_term = capture_success_term(env_cfg)  # before _configure_env_cfg switches it off
     _configure_env_cfg(env_cfg, args_cli, is_direct_env, output_dir, output_file_name)
 
     env: ManagerBasedRLEnv | DirectRLEnv = gym.make(task_name, cfg=env_cfg).unwrapped
 
     if args_cli.record:
         _replace_recorder_manager(env, env_cfg, args_cli)
+    success_log = None
+    if args_cli.record and args_cli.success_log:
+        success_log = SuccessLog(args_cli.success_log, success_term, getattr(env_cfg, "tracked_object_names", []))
 
     rate_limiter = RateLimiter(args_cli.step_hz)
 
@@ -353,6 +368,7 @@ def main():
                         resume_recorded_demo_count,
                         current_recorded_demo_count,
                         start_record_state,
+                        success_log,
                     )
                     for success in successes:
                         if success:

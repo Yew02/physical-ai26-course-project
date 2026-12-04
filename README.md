@@ -54,6 +54,7 @@ in [Getting Started §3](docs/getting_started.md#3-step-0-set-up-the-machine).
 | [LeRobot Training](docs/lerobot_training.md) | Training flags, multi-GPU, checkpoint layout |
 | [Rollout](docs/rollout.md) | Rollout flags, eval files, policy input and output contract |
 | [Adding a New Task](docs/adding_new_task.md) | Writing and registering a self-defined task |
+| [Team Workflow](docs/team_workflow.md) ([中文](docs/team_workflow.zh-TW.md)) | Group phy-ai-11: shared dataset versions, record / publish / train / eval scripts in `scripts/exp/` |
 
 ## License
 

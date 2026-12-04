@@ -38,6 +38,7 @@ Keep ``OBJECT_POSITION_KEY_PREFIX`` / ``OBJECT_POSITION_NAMES`` in sync with
 
 from __future__ import annotations
 
+import os
 from functools import cache
 from typing import TYPE_CHECKING
 
@@ -144,9 +145,17 @@ def _make_recorder_manager_class():
                 leisaac_recorder.build_feature_from_env = base_build
 
             dataset = self._dataset_file_handler._lerobot_dataset
+            # leisaac creates the dataset without image writer threads, so every camera frame is written as a
+            # PNG synchronously in the simulation loop (the main cost of recording). Write them in background
+            # threads instead; the files and the encoded videos are the same. LEROBOT_IMAGE_WRITER_THREADS=0
+            # restores the synchronous writes.
+            threads = int(os.environ.get("LEROBOT_IMAGE_WRITER_THREADS", "8"))
+            if threads > 0 and getattr(dataset, "image_writer", None) is None:
+                dataset.start_image_writer(num_processes=0, num_threads=threads)
             # leisaac's handler raises NotImplementedError here; the collection scripts read it on resume.
             self._dataset_file_handler.get_num_episodes = lambda: dataset.meta.total_episodes
             self._buffers = EpisodeBuffers(dataset)
+            self._lerobot_dataset = dataset
 
         def record_post_step(self) -> None:
             """Add one frame per env to that env's episode buffer (after the first ``_skip_frames`` steps)."""
@@ -172,22 +181,27 @@ def _make_recorder_manager_class():
                 env_ids = list(range(self._env.num_envs))
             if isinstance(env_ids, torch.Tensor):
                 env_ids = env_ids.tolist()
+            done = [env_id for env_id in env_ids if env_id in self._episodes]
+            # All successful episodes of this reset are saved together, so their videos encode in parallel.
+            saved = set(self._buffers.save_many([e for e in done if self._episodes[e].success]))
+            for env_id in done:
+                if env_id in saved:
+                    self._exported_successful_episode_count[env_id] = (
+                        self._exported_successful_episode_count.get(env_id, 0) + 1
+                    )
+                else:
+                    self._buffers.discard(env_id)
+                    self._exported_failed_episode_count[env_id] = (
+                        self._exported_failed_episode_count.get(env_id, -1) + 1
+                    )  # default -1: the first reset has no episode
             for env_id in env_ids:
-                if env_id in self._episodes:
-                    if self._episodes[env_id].success and self._buffers.save(env_id):
-                        self._exported_successful_episode_count[env_id] = (
-                            self._exported_successful_episode_count.get(env_id, 0) + 1
-                        )
-                    else:
-                        self._buffers.discard(env_id)
-                        self._exported_failed_episode_count[env_id] = (
-                            self._exported_failed_episode_count.get(env_id, -1) + 1
-                        )  # default -1: the first reset has no episode
                 self._episodes[env_id] = EpisodeData()
 
         def finalize(self):
             self._buffers.discard_all()  # episodes that never reached a reset
             super().finalize()
+            if getattr(self._lerobot_dataset, "image_writer", None) is not None:
+                self._lerobot_dataset.stop_image_writer()  # join the writer threads so the process can exit
 
     return LeRobotRecorderManager
 
