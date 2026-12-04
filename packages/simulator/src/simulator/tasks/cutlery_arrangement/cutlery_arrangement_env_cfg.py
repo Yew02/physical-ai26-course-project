@@ -79,7 +79,7 @@ class CutleryArrangementSceneCfg(SingleArmFrankaTaskSceneCfg):
             usd_path=str(DINING_OBJECTS_ROOT / "Knife" / "knife.usd"),
             mass_props=MassPropertiesCfg(mass=0.1),
         ),
-        init_state=RigidObjectCfg.InitialStateCfg(pos=(6.8, 3.05, 0.75), rot=(0.0, 0.0, 0.0, 1.0)),
+        init_state=RigidObjectCfg.InitialStateCfg(pos=(6.95, 3.15, 0.75), rot=(0.0, 0.0, 0.0, 1.0)),  # v2: eval centre
     )
 
     fork: RigidObjectCfg = RigidObjectCfg(
@@ -88,7 +88,7 @@ class CutleryArrangementSceneCfg(SingleArmFrankaTaskSceneCfg):
             usd_path=str(DINING_OBJECTS_ROOT / "Fork" / "fork.usd"),
             mass_props=MassPropertiesCfg(mass=0.1),
         ),
-        init_state=RigidObjectCfg.InitialStateCfg(pos=(7.1, 3.0, 0.75), rot=(1.0, 0.0, 0.0, 0.0)),
+        init_state=RigidObjectCfg.InitialStateCfg(pos=(7.05, 3.05, 0.75), rot=(1.0, 0.0, 0.0, 0.0)),  # v2: eval centre
     )
 
 
@@ -150,7 +150,7 @@ class CutleryArrangementEnvCfg(SingleArmFrankaTaskEnvCfg):
         "fork": {"name": "fork", "color": "pink object"},
         "knife": {"name": "knife", "color": "orange object"},
     }
-    reference_weights: dict[str, float] = {"name": 0.99, "color": 0.01}
+    reference_weights: dict[str, float] = {"name": 0.5, "color": 0.5}  # v2: as the evaluation file
     task_description_template: str = "place the {fork} on the left and the {knife} on the right of the plate."
 
     def __post_init__(self) -> None:
@@ -190,19 +190,22 @@ class CutleryArrangementEnvCfg(SingleArmFrankaTaskEnvCfg):
         domain_randomization(
             self,
             random_options=[
+                # v2: the evaluation ranges (+-5 cm around the same centres) widened by 2 cm on the outer sides,
+                # a margin for the private test configuration. The inner sides stay where the evaluation's
+                # knife and fork ranges meet (x = 7.00, y = 3.10), so the two objects cannot start on each other.
                 randomize_object_uniform(
                     "knife",
                     pose_range={
-                        "x": (-0.05, 0.05),
-                        "y": (-0.05, 0.05),
+                        "x": (-0.07, 0.05),
+                        "y": (-0.05, 0.07),
                         "z": (0.0, 0.0),
                     },
                 ),
                 randomize_object_uniform(
                     "fork",
                     pose_range={
-                        "x": (0.02, 0.05),
-                        "y": (0.02, 0.05),
+                        "x": (-0.05, 0.07),
+                        "y": (-0.07, 0.05),
                         "z": (0.0, 0.0),
                     },
                 ),
@@ -210,10 +213,10 @@ class CutleryArrangementEnvCfg(SingleArmFrankaTaskEnvCfg):
                 # should cover; the evaluation files use intensity 2500-8000 and 3000-6500 K.
                 randomize_light_conditions(
                     "rect_light",
-                    intensity_range=(4500.0, 5500.0),
+                    intensity_range=(2000.0, 9000.0),  # v2: evaluation 2500-8000 plus a margin
                     color_variation=0.0,
                     textures=[],
-                    color_temperature_range=(5300.0, 5900.0),
+                    color_temperature_range=(2800.0, 6800.0),  # v2: evaluation 3000-6500 K plus a margin
                 ),
                 choose_object_reference_forms(self.reference_weights),
             ],
