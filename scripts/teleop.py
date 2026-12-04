@@ -65,6 +65,12 @@ parser.add_argument("--quality", action="store_true", help="whether to enable qu
 parser.add_argument("--use_lerobot_recorder", action="store_true", help="whether to use lerobot recorder.")
 parser.add_argument("--lerobot_dataset_repo_id", type=str, default=None, help="Lerobot Dataset repository ID.")
 parser.add_argument("--lerobot_dataset_fps", type=int, default=60, help="Lerobot Dataset frames per second (one frame per env.step at 60 Hz).")
+parser.add_argument(
+    "--success_log",
+    type=str,
+    default=None,
+    help="Optional JSONL file: the task's own success term at every N press (see simulator.utils.success_log).",
+)
 
 # append AppLauncher cli args
 AppLauncher.add_app_launcher_args(parser)
@@ -178,6 +184,10 @@ def main():  # noqa: C901
             "bi-so101leader",
         ], "only support so101leader or bi-so101leader for direct task"
 
+    from simulator.utils.success_log import SuccessLog, capture_success_term
+
+    success_term = capture_success_term(env_cfg)  # before the success term is switched off below
+
     # timeout and terminate preprocess
     if is_direct_env:
         env_cfg.never_time_out = True
@@ -239,6 +249,9 @@ def main():  # noqa: C901
             env.recorder_manager = StreamingRecorderManager(env_cfg.recorders, env)
             env.recorder_manager.flush_steps = 100
             env.recorder_manager.compression = "lzf"
+    success_log = None
+    if args_cli.record and args_cli.success_log:
+        success_log = SuccessLog(args_cli.success_log, success_term, getattr(env_cfg, "tracked_object_names", []))
 
     # create controller
     target_frame = getattr(env.cfg, "teleop_target_frame", "gripper")
@@ -379,6 +392,13 @@ def main():  # noqa: C901
                     print("Task Success!!!")
                     should_reset_task_success = False
                     if args_cli.record:
+                        if success_log is not None:
+                            # The task's own success check at the moment the operator saves the episode.
+                            results = success_log.evaluate(env)
+                            success_log.write(env, [0], results)
+                            if results[0] is False:
+                                print("[success_log] WARNING: the task's success check is FALSE for this episode;"
+                                      " publish will drop it.")
                         manual_terminate(env, True)
                 if should_reset_recording_instance:
                     env.reset()
