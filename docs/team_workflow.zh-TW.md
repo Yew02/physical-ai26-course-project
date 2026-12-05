@@ -22,6 +22,7 @@
 |---|---|---|---|
 | 檢查任務能否開始錄製 | `scripts/exp/check_task.sh --task <t>` | 新增或修改任務的人 | simulator 環境 |
 | 錄製 | `scripts/exp/record.sh --task <t> --method sm\|teleop --num N` | 任何人 | simulator 環境（sm：Colab、Brev 或有 RTX 顯卡的 Linux 電腦；teleop：能開 Isaac Sim 視窗的桌面環境） |
+| 檢查覆蓋範圍 | `scripts/exp/inspect.sh --task <t> --data vN\|--repo <id>\|--dataset <dir>` | 任何人 | general 環境，任何電腦（不需要 GPU） |
 | 發佈新版本 | `scripts/exp/publish.sh --task <t> --version vN --base vM --add <repos>`，確認後加 `--push` | 只有 dataset 維護者 | general 環境 |
 | 訓練 | `scripts/exp/train.sh --task <t> --data vN --policy <p>` | 任何人 | general 環境 |
 | 評估 | `scripts/exp/eval.sh --task <t> --run <job>` | 任何人 | simulator + general 環境 |
@@ -115,12 +116,31 @@ State machine 不受即時速度限制，相機畫面留在記憶體裡，影片
 
 ```bash
 scripts/exp/record.sh --task cutlery_arrangement --method sm --num 8 --no-upload --note "pilot"
-uv run python scripts/store.py ingest --dataset datasets/<repo id> --name pilot --task <TASK_ID>
-uv run python scripts/store.py verify --store stores/pilot --spec my_specs/<task>/*.ttl --format text
+scripts/exp/inspect.sh --task cutlery_arrangement --dataset datasets/<repo id>
 ```
 
-在 verify 的結果裡確認物件位置和光照都落在 spec 的範圍內（spec 的範圍就是評估的範圍），
+8 筆不可能填滿格子，這一步看的是起始位置和光照「有沒有落在 spec 範圍內」。確認這點，
 並在錄製 log 的 `[Data Usage] x/y success` 確認大部分嘗試都成功，再開始正式錄製。
+
+### 檢查 dataset 的覆蓋範圍
+
+`inspect.sh` 不需要訓練或評估，就能看出一個 dataset 涵蓋了哪些範圍：每個面向在 spec 範圍的每一格裡
+有幾個 episode（物件起始位置、燈光強度和色溫、名稱或顏色的指令說法）、哪些格子是空的，並畫出圖。
+它只下載表格（幾十 MB，不含影片），任何裝了 general 環境的電腦都能跑。
+
+```bash
+scripts/exp/inspect.sh --task cutlery_arrangement --data v1                     # 已發佈的版本
+scripts/exp/inspect.sh --task cutlery_arrangement --repo phy-ai-11/<contribution>  # 某人上傳的錄製
+scripts/exp/inspect.sh --task cutlery_arrangement --dataset datasets/<repo id>   # 本機的錄製
+```
+
+圖存在 `stores/inspect-<名稱>/figures/`，每個物件一張、燈光一張。每一格依 episode 數上色
+（粉紅：低於 spec 的最低筆數，綠色：達到或超過）。
+
+每次錄完、發佈新版本前檢查各個 contribution、用某個版本訓練之前，都先跑一次。在這裡發現缺口幾乎不花成本；
+等到訓練和評估之後才發現，會浪費一整天（v1 每個物件 0/9 格、燈光 2/12 格，錄完當下就看得出來）。
+spec 的範圍是團隊希望涵蓋的範圍（`SPEC_DIR`，參考評估檔再加一些餘裕）；每格的最低筆數只代表那裡「有資料」，
+不代表資料「夠」。
 
 鍵盤 teleop（需要 Isaac Sim 視窗，所以要在有桌面的電腦或 Brev 的 noVNC 桌面上跑）：
 
