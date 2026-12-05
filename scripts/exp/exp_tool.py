@@ -129,11 +129,13 @@ def repo_sha(repo: str, revision: str | None, repo_type: str = "dataset") -> str
     return info.sha
 
 
-def fetch(repo: str, revision: str | None, dest: Path, repo_type: str = "dataset") -> str:
+def fetch(repo: str, revision: str | None, dest: Path, repo_type: str = "dataset", tables_only: bool = False) -> str:
+    """Download a repo revision; tables_only: only meta/ and data/ (no videos), enough for the verification store."""
     from huggingface_hub import snapshot_download
 
     sha = repo_sha(repo, revision, repo_type)
-    snapshot_download(repo, repo_type=repo_type, revision=sha, local_dir=str(dest), token=os.environ.get("HF_TOKEN"))
+    snapshot_download(repo, repo_type=repo_type, revision=sha, local_dir=str(dest), token=os.environ.get("HF_TOKEN"),
+                      allow_patterns=["meta/*", "data/*"] if tables_only else None)
     (dest / ".exp_source.json").write_text(json.dumps({"repo": repo, "revision": revision, "sha": sha}))
     return sha
 
@@ -456,6 +458,7 @@ def main() -> None:
     fe.add_argument("--repo", required=True)
     fe.add_argument("--revision", required=True)
     fe.add_argument("--dest", required=True)
+    fe.add_argument("--tables-only", action="store_true", help="only meta/ and data/ (no videos)")
 
     rs = sub.add_parser("repo-sha")
     rs.add_argument("--repo", required=True)
@@ -491,7 +494,7 @@ def main() -> None:
     elif a.cmd == "tag-exists":
         sys.exit(0 if tag_exists(a.repo, a.tag) else 1)
     elif a.cmd == "fetch":
-        print(fetch(a.repo, a.revision, Path(a.dest)))
+        print(fetch(a.repo, a.revision, Path(a.dest), tables_only=a.tables_only))
     elif a.cmd == "repo-sha":
         print(repo_sha(a.repo, a.revision, a.repo_type))
     elif a.cmd == "wandb-annotate":
