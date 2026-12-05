@@ -40,6 +40,9 @@ load_task "${TASK}"
 require_hf
 require_wandb
 [ -n "${RUN}" ] || die "--run <job name> is required"
+# The results go into W&B with the commit that produced them: no uncommitted or unpushed code.
+require_clean_git
+require_pushed
 ROUNDS="${ROUNDS:-${EVAL_ROUNDS}}"
 SEED="${SEED:-${EVAL_SEED}}"
 
@@ -106,7 +109,7 @@ else
     warn "no filled-in specs in ${SPEC_DIR}: skipping compare (see docs/data_verification.md)"
 fi
 
-exp_tool wandb-eval --manifest "${MANIFEST}" --rollout-log "${OUT}/rollout.jsonl" \
+exp_tool wandb-eval --manifest "${MANIFEST}" --rollout-log "${OUT}/rollout.jsonl" --git-commit "$(git_commit)" \
     --entity "${WANDB_ENTITY}" --project "${WANDB_PROJECT}" --label "${LABEL}" \
     ${COMPARE_JSON:+--compare-json "${COMPARE_JSON}"} ${FIG_DIR:+--figures-dir "${FIG_DIR}"} | tee "${OUT}/summary.json"
 info "results in ${OUT}"

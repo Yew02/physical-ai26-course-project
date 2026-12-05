@@ -129,11 +129,13 @@ def repo_sha(repo: str, revision: str | None, repo_type: str = "dataset") -> str
     return info.sha
 
 
-def fetch(repo: str, revision: str | None, dest: Path, repo_type: str = "dataset") -> str:
+def fetch(repo: str, revision: str | None, dest: Path, repo_type: str = "dataset", tables_only: bool = False) -> str:
+    """Download a repo revision; tables_only: only meta/ and data/ (no videos), enough for the verification store."""
     from huggingface_hub import snapshot_download
 
     sha = repo_sha(repo, revision, repo_type)
-    snapshot_download(repo, repo_type=repo_type, revision=sha, local_dir=str(dest), token=os.environ.get("HF_TOKEN"))
+    snapshot_download(repo, repo_type=repo_type, revision=sha, local_dir=str(dest), token=os.environ.get("HF_TOKEN"),
+                      allow_patterns=["meta/*", "data/*"] if tables_only else None)
     (dest / ".exp_source.json").write_text(json.dumps({"repo": repo, "revision": revision, "sha": sha}))
     return sha
 
@@ -386,7 +388,10 @@ def cmd_wandb_eval(a) -> None:
     manifest = json.loads(Path(a.manifest).read_text())
     counts = rollout_counts(Path(a.rollout_log))
     label = a.label
-    metrics = {f"eval/{label}/success_rate": counts["success_rate"], f"eval/{label}/runs": counts["runs"]}
+    metrics = {f"eval/{label}/success_rate": counts["success_rate"], f"eval/{label}/runs": counts["runs"],
+               # The code that evaluated, which can differ from the training commit of this run.
+               f"eval/{label}/git_commit": a.git_commit, f"eval/{label}/seed": counts["seed"],
+               f"eval/{label}/eval_file": counts["eval_file"], f"eval/{label}/eval_sha256": counts["eval_sha256"]}
     if a.compare_json and Path(a.compare_json).exists():
         comp = json.loads(Path(a.compare_json).read_text())
         for c in comp.get("comparisons", []):
@@ -396,7 +401,10 @@ def cmd_wandb_eval(a) -> None:
             metrics[f"eval/{label}/{spec}/in_dist_runs"] = n_in
             metrics[f"eval/{label}/{spec}/in_dist_success_rate"] = s_in / n_in if n_in else None
             metrics[f"eval/{label}/{spec}/out_dist_success_rate"] = s_out / n_out if n_out else None
-    run = wandb.init(entity=a.entity, project=a.project, id=manifest["wandb_run_id"], resume="allow")
+    # disable_git: resuming the training run must not replace its git commit (the training code) with
+    # the commit of the evaluation; that one goes to eval/<label>/git_commit above.
+    run = wandb.init(entity=a.entity, project=a.project, id=manifest["wandb_run_id"], resume="allow",
+                     settings=wandb.Settings(disable_git=True))
     images = {}
     for fig in sorted(glob.glob(str(Path(a.figures_dir) / "*.png")))[:12] if a.figures_dir else []:
         images[f"eval/{label}/figures/{Path(fig).stem}"] = wandb.Image(fig)
@@ -450,6 +458,7 @@ def main() -> None:
     fe.add_argument("--repo", required=True)
     fe.add_argument("--revision", required=True)
     fe.add_argument("--dest", required=True)
+    fe.add_argument("--tables-only", action="store_true", help="only meta/ and data/ (no videos)")
 
     rs = sub.add_parser("repo-sha")
     rs.add_argument("--repo", required=True)
@@ -465,6 +474,7 @@ def main() -> None:
     we = sub.add_parser("wandb-eval")
     for k in ("manifest", "rollout-log", "entity", "project", "label"):
         we.add_argument(f"--{k}", required=True)
+    we.add_argument("--git-commit", required=True)
     we.add_argument("--compare-json")
     we.add_argument("--figures-dir")
 
@@ -484,7 +494,7 @@ def main() -> None:
     elif a.cmd == "tag-exists":
         sys.exit(0 if tag_exists(a.repo, a.tag) else 1)
     elif a.cmd == "fetch":
-        print(fetch(a.repo, a.revision, Path(a.dest)))
+        print(fetch(a.repo, a.revision, Path(a.dest), tables_only=a.tables_only))
     elif a.cmd == "repo-sha":
         print(repo_sha(a.repo, a.revision, a.repo_type))
     elif a.cmd == "wandb-annotate":

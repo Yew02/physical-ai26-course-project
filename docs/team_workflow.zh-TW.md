@@ -22,6 +22,7 @@
 |---|---|---|---|
 | 檢查任務能否開始錄製 | `scripts/exp/check_task.sh --task <t>` | 新增或修改任務的人 | simulator 環境 |
 | 錄製 | `scripts/exp/record.sh --task <t> --method sm\|teleop --num N` | 任何人 | simulator 環境（sm：Colab、Brev 或有 RTX 顯卡的 Linux 電腦；teleop：能開 Isaac Sim 視窗的桌面環境） |
+| 檢查覆蓋範圍 | `scripts/exp/inspect.sh --task <t> --data vN\|--repo <id>\|--dataset <dir>` | 任何人 | general 環境，任何電腦（不需要 GPU） |
 | 發佈新版本 | `scripts/exp/publish.sh --task <t> --version vN --base vM --add <repos>`，確認後加 `--push` | 只有 dataset 維護者 | general 環境 |
 | 訓練 | `scripts/exp/train.sh --task <t> --data vN --policy <p>` | 任何人 | general 環境 |
 | 評估 | `scripts/exp/eval.sh --task <t> --run <job>` | 任何人 | simulator + general 環境 |
@@ -33,7 +34,8 @@
 | 任何人都不能直接寫入已發佈的 dataset。每次錄製都存成新的貢獻資料集 `phy-ai-11/<task>-contrib-<who>-<method>-<time>`。 | 兩個人同時寫入同一份 dataset 可能把它弄壞，舊的實驗結果也會無法重現。 | `record.sh` 每次都建立新的 repo；HF org 權限設定為只有維護者能寫入正式 dataset。 |
 | 正式版本用 tag `v1`、`v2`…，發佈後永遠不再修改。 | 每次訓練都對應到固定的資料。 | `publish.sh` 遇到已存在的 tag 會拒絕執行。 |
 | 訓練只能指定 tag，不能用 `main`。 | 實驗跑到一半，資料不會被換掉。 | `train.sh --data` 只接受 `vN`。 |
-| 程式碼沒有 commit 或沒有 push 時，不產生任何結果。 | 每份 dataset、checkpoint 和評估都會記錄它對應的 git commit；commit 必須在 GitHub 上，其他人才能重現。 | `record.sh`、`publish.sh`、`train.sh` 遇到已追蹤檔案有未 commit 的修改，或 commit 還不在 `origin` 上時，會拒絕執行。 |
+| 程式碼沒有 commit 或沒有 push 時，不產生任何結果。 | 每份 dataset、checkpoint 和評估都會記錄它對應的 git commit；commit 必須在 GitHub 上，其他人才能重現。 | `record.sh`、`publish.sh`、`train.sh`、`eval.sh` 遇到已追蹤檔案有未 commit 的修改，或 commit 還不在 `origin` 上時，會拒絕執行。W&B 的 run 保留訓練時的 commit，每次評估另外記錄在 `eval/<label>/git_commit`。 |
+| 已推送的歷史永遠不改寫（不 force-push，不對已推送的 commit 做 squash 或 rebase）。 | dataset、checkpoint 和 W&B run 都指向某個 commit；改寫歷史會讓這些 commit 消失，結果就無法重現。 | 團隊約定；`main` 另有分支保護。PR 一律用 **Create a merge commit** 合併。 |
 | 每個 episode 都記錄它的來源（錄製方法、操作者、seed、commit），以及任務本身的成功條件有沒有通過。 | 報告要寫各錄製方法的比例；teleop 的 episode 是操作者自己按 N 存的，state machine 用的是自己較寬鬆的判斷。 | `record.sh` 寫入 `meta/provenance.jsonl`；`publish.sh` 會剔除沒通過成功條件的 episode。 |
 | 新版本發佈前要先有人看過。 | 涵蓋範圍的數字看不出夾取失敗或相機位置錯誤。 | `publish.sh` 先在本機建好資料並產生預覽圖，上傳（`--push`）是另一個獨立步驟。 |
 | 所有 run 都記錄到 W&B team `phy-ai-11`，每個任務一個 project，名稱和 tag 用固定格式。 | 不同人、不同資料版本的 run 可以互相比較。 | `train.sh` 自動設定 entity、project、名稱、tag 和備註；`eval.sh` 把評估結果寫回同一個 run。 |
@@ -114,12 +116,31 @@ State machine 不受即時速度限制，相機畫面留在記憶體裡，影片
 
 ```bash
 scripts/exp/record.sh --task cutlery_arrangement --method sm --num 8 --no-upload --note "pilot"
-uv run python scripts/store.py ingest --dataset datasets/<repo id> --name pilot --task <TASK_ID>
-uv run python scripts/store.py verify --store stores/pilot --spec my_specs/<task>/*.ttl --format text
+scripts/exp/inspect.sh --task cutlery_arrangement --dataset datasets/<repo id>
 ```
 
-在 verify 的結果裡確認物件位置和光照都落在 spec 的範圍內（spec 的範圍就是評估的範圍），
+8 筆不可能填滿格子，這一步看的是起始位置和光照「有沒有落在 spec 範圍內」。確認這點，
 並在錄製 log 的 `[Data Usage] x/y success` 確認大部分嘗試都成功，再開始正式錄製。
+
+### 檢查 dataset 的覆蓋範圍
+
+`inspect.sh` 不需要訓練或評估，就能看出一個 dataset 涵蓋了哪些範圍：每個面向在 spec 範圍的每一格裡
+有幾個 episode（物件起始位置、燈光強度和色溫、名稱或顏色的指令說法）、哪些格子是空的，並畫出圖。
+它只下載表格（幾十 MB，不含影片），任何裝了 general 環境的電腦都能跑。
+
+```bash
+scripts/exp/inspect.sh --task cutlery_arrangement --data v1                     # 已發佈的版本
+scripts/exp/inspect.sh --task cutlery_arrangement --repo phy-ai-11/<contribution>  # 某人上傳的錄製
+scripts/exp/inspect.sh --task cutlery_arrangement --dataset datasets/<repo id>   # 本機的錄製
+```
+
+圖存在 `stores/inspect-<名稱>/figures/`，每個物件一張、燈光一張。每一格依 episode 數上色
+（粉紅：低於 spec 的最低筆數，綠色：達到或超過）。
+
+每次錄完、發佈新版本前檢查各個 contribution、用某個版本訓練之前，都先跑一次。在這裡發現缺口幾乎不花成本；
+等到訓練和評估之後才發現，會浪費一整天（v1 每個物件 0/9 格、燈光 2/12 格，錄完當下就看得出來）。
+spec 的範圍是團隊希望涵蓋的範圍（`SPEC_DIR`，參考評估檔再加一些餘裕）；每格的最低筆數只代表那裡「有資料」，
+不代表資料「夠」。
 
 鍵盤 teleop（需要 Isaac Sim 視窗，所以要在有桌面的電腦或 Brev 的 noVNC 桌面上跑）：
 

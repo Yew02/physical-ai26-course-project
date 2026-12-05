@@ -25,6 +25,7 @@ this page only adds the team layer on top of it.
 |---|---|---|---|
 | Check a task is ready | `scripts/exp/check_task.sh --task <t>` | whoever adds or changes a task | simulator env |
 | Record | `scripts/exp/record.sh --task <t> --method sm\|teleop --num N` | anyone | simulator env (sm: Colab, Brev or a Linux PC with an RTX GPU; teleop: a desktop with the Isaac Sim window) |
+| Inspect coverage | `scripts/exp/inspect.sh --task <t> --data vN\|--repo <id>\|--dataset <dir>` | anyone | general env, any computer (no GPU) |
 | Publish a version | `scripts/exp/publish.sh --task <t> --version vN --base vM --add <repos>` then `--push` | dataset maintainer only | general env |
 | Train | `scripts/exp/train.sh --task <t> --data vN --policy <p>` | anyone | general env |
 | Evaluate | `scripts/exp/eval.sh --task <t> --run <job>` | anyone | simulator env + general env |
@@ -36,7 +37,8 @@ this page only adds the team layer on top of it.
 | Nobody writes into a released dataset. Recordings go to a new contribution repo `phy-ai-11/<task>-contrib-<who>-<method>-<time>`. | Two people appending to one dataset at once corrupts it, and old results stop being reproducible. | `record.sh` always creates a new repo; HF org roles (only the maintainer can write the release repo). |
 | A release is a tag `v1`, `v2`, ... and is never changed. | Every training points at fixed data. | `publish.sh` refuses an existing tag. |
 | Training uses a tag, never `main`. | The data cannot change under a running experiment. | `train.sh --data` accepts only `vN`. |
-| No result from uncommitted or unpushed code. | Every dataset, checkpoint and evaluation records the git commit it came from; others can only reproduce it if the commit is on GitHub. | `record.sh`, `publish.sh`, `train.sh` refuse uncommitted changes to tracked files and commits that are not on `origin`. |
+| No result from uncommitted or unpushed code. | Every dataset, checkpoint and evaluation records the git commit it came from; others can only reproduce it if the commit is on GitHub. | `record.sh`, `publish.sh`, `train.sh`, `eval.sh` refuse uncommitted changes to tracked files and commits that are not on `origin`. W&B keeps the training commit of a run; each evaluation adds its own as `eval/<label>/git_commit`. |
+| Pushed history is never rewritten (no force-push, no squash or rebase of pushed commits). | Datasets, checkpoints and W&B runs point to commits; a rewritten history removes them and the results can no longer be reproduced. | Agreement; on `main` also branch protection. Merge pull requests with **Create a merge commit**. |
 | Every episode records how it was made (method, person, seed, commit) and whether the task's own success check passed. | The report needs the share of each collection method; teleop episodes are saved by the operator, the state machine uses its own looser check. | `record.sh` writes `meta/provenance.jsonl`; `publish.sh` drops episodes that fail the success check. |
 | A new version is looked at before it is released. | Coverage numbers do not show a bad grasp or a wrong camera. | `publish.sh` builds locally and renders previews; `--push` is a separate step. |
 | All runs log to W&B team `phy-ai-11`, project per task, with fixed names and tags. | Runs of different people and data versions stay comparable. | `train.sh` sets entity, project, name, tags, notes; `eval.sh` writes the results into the same run. |
@@ -121,13 +123,34 @@ wrong range costs minutes and not a day of recording, training and evaluation (v
 
 ```bash
 scripts/exp/record.sh --task cutlery_arrangement --method sm --num 8 --no-upload --note "pilot"
-uv run python scripts/store.py ingest --dataset datasets/<repo id> --name pilot --task <TASK_ID>
-uv run python scripts/store.py verify --store stores/pilot --spec my_specs/<task>/*.ttl --format text
+scripts/exp/inspect.sh --task cutlery_arrangement --dataset datasets/<repo id>
 ```
 
-Check in the verify output that the object positions and the light fall inside the spec areas
-(the areas are the evaluation ranges), and in the log (`[Data Usage] x/y success`) that most attempts
-succeeded. Then record the full set.
+Eight episodes cannot fill the cells; they show whether the start positions and the light land
+inside the spec areas at all. Check that, and in the log (`[Data Usage] x/y success`) that most
+attempts succeeded. Then record the full set.
+
+### Inspecting the coverage of a dataset
+
+`inspect.sh` shows what a dataset covers, without training or evaluating: per axis, how many
+episodes started in each cell of the spec area (object positions, light intensity and color
+temperature, name or color references), the empty cells, and figures. It downloads only the
+tables (a few tens of MB, no videos) and runs on any computer with the general environment.
+
+```bash
+scripts/exp/inspect.sh --task cutlery_arrangement --data v1                     # a released version
+scripts/exp/inspect.sh --task cutlery_arrangement --repo phy-ai-11/<contribution>  # someone's recording
+scripts/exp/inspect.sh --task cutlery_arrangement --dataset datasets/<repo id>   # a local recording
+```
+
+Figures: `stores/inspect-<name>/figures/`, one per object and one for the light. Each cell is
+colored by its number of episodes (pink: below the spec's minimum, green: at or above it).
+
+Use it after every recording, on the contributions before a version is published, and on a version
+before training on it. A gap seen here costs nothing to fix; found after training and evaluation it
+costs a day (v1: 0 of 9 cells per object and 2 of 12 light cells, visible right after recording).
+The spec areas are the ranges the team wants covered (`SPEC_DIR`, chosen from the evaluation file
+plus a margin); the minimum per cell only says that data exists there, not that it is enough.
 
 Keyboard teleoperation (needs the Isaac Sim window, so a desktop machine or the Brev noVNC desktop):
 
