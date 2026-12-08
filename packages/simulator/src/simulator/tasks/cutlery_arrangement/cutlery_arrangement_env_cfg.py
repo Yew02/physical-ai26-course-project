@@ -193,11 +193,13 @@ class CutleryArrangementEnvCfg(SingleArmFrankaTaskEnvCfg):
                 # v2: the evaluation ranges (+-5 cm around the same centres) widened by 2 cm on the outer sides,
                 # a margin for the private test configuration. The inner sides stay where the evaluation's
                 # knife and fork ranges meet (x = 7.00, y = 3.10), so the two objects cannot start on each other.
+                # The knife's far side (+y) is not widened: the evaluation's far corner (6.90, 3.20) is already
+                # 0.806 m from the robot base, about the 0.81 m a downward-pointing Franka hand can reach.
                 randomize_object_uniform(
                     "knife",
                     pose_range={
                         "x": (-0.07, 0.05),
-                        "y": (-0.05, 0.07),
+                        "y": (-0.05, 0.05),  # far side kept at the evaluation's edge: the arm's reach limit
                         "z": (0.0, 0.0),
                     },
                 ),
