@@ -382,42 +382,117 @@ def rollout_counts(log_path: Path) -> dict:
             "eval_sha256": header.get("eval_sha256")}
 
 
+EVAL_TABLE_COLUMNS = ["scope", "split", "runs", "successes", "success_rate"]
+
+
+def _rate(ok: int, n: int) -> float | None:
+    return ok / n if n else None
+
+
+def eval_split_rows(counts: dict, comp: dict | None) -> list[list]:
+    """Rows of the eval summary table: all runs, then each spec and the combined block, inside and
+    outside the dataset's coverage (store.py compare)."""
+    rows = [["all", "all", counts["runs"], counts["successes"], counts["success_rate"]]]
+    blocks = [(Path(c["spec"]).stem, c) for c in (comp or {}).get("comparisons", [])]
+    blocks += [("combined", c) for c in (comp or {}).get("combined", []) if len(c.get("specs", [])) > 1]
+    for name, c in blocks:
+        n, ok = c.get("runs", 0), c.get("successes", 0)
+        n_in, ok_in = c.get("runs_in_distribution", 0), c.get("successes_in_distribution", 0)
+        rows.append([name, "in_coverage", n_in, ok_in, _rate(ok_in, n_in)])
+        rows.append([name, "out_of_coverage", n - n_in, ok - ok_in, _rate(ok - ok_in, n - n_in)])
+    return rows
+
+
+def _flatten(prefix: str, value, out: dict) -> None:
+    if isinstance(value, dict):
+        for k, v in value.items():
+            _flatten(f"{prefix}.{k}" if prefix else str(k), v, out)
+    elif isinstance(value, (list, tuple)) and all(isinstance(v, (int, float)) for v in value):
+        for i, v in enumerate(value):
+            out[f"{prefix}[{i}]"] = round(float(v), 4)
+    else:
+        out[prefix] = value
+
+
+def episode_rows(log_path: Path) -> tuple[list[str], list[list]]:
+    """One row per episode of a rollout log: index, status, instruction and every starting factor."""
+    eps = [r for r in read_jsonl(log_path) if r.get("type") == "episode"]
+    flat = []
+    for r in eps:
+        f: dict = {}
+        _flatten("", r.get("factors", {}), f)
+        flat.append(f)
+    factor_cols = sorted({k for f in flat for k in f})
+    cols = ["episode", "status", "instruction"] + factor_cols
+    rows = [[r.get("episode"), r.get("status"), r.get("instruction")] + [f.get(k) for k in factor_cols]
+            for r, f in zip(eps, flat)]
+    return cols, rows
+
+
+def pick_videos(videos_dir: str | None, limit: int) -> list[Path]:
+    """Videos of the rollout (episode_<n>_<status>.mp4), failures and successes interleaved, at most
+    ``limit``, so a run with both shows some of each."""
+    if not videos_dir or limit <= 0 or not Path(videos_dir).is_dir():
+        return []
+    files = sorted(Path(videos_dir).glob("*.mp4"))
+    ok = [f for f in files if "succeeded" in f.stem]
+    bad = [f for f in files if "succeeded" not in f.stem]
+    picked = []
+    while (ok or bad) and len(picked) < limit:
+        for group in (bad, ok):
+            if group and len(picked) < limit:
+                picked.append(group.pop(0))
+    return sorted(picked)
+
+
 def cmd_wandb_eval(a) -> None:
     import wandb
 
     manifest = json.loads(Path(a.manifest).read_text())
     counts = rollout_counts(Path(a.rollout_log))
     label = a.label
-    metrics = {f"eval/{label}/success_rate": counts["success_rate"], f"eval/{label}/runs": counts["runs"],
-               # The code that evaluated, which can differ from the training commit of this run.
-               f"eval/{label}/git_commit": a.git_commit, f"eval/{label}/seed": counts["seed"],
-               f"eval/{label}/eval_file": counts["eval_file"], f"eval/{label}/eval_sha256": counts["eval_sha256"]}
-    if a.compare_json and Path(a.compare_json).exists():
-        comp = json.loads(Path(a.compare_json).read_text())
-        for c in comp.get("comparisons", []):
-            spec = Path(c["spec"]).stem
-            n_in, s_in = c.get("runs_in_distribution", 0), c.get("successes_in_distribution", 0)
-            n_out, s_out = c.get("runs", 0) - n_in, c.get("successes", 0) - s_in
-            metrics[f"eval/{label}/{spec}/in_dist_runs"] = n_in
-            metrics[f"eval/{label}/{spec}/in_dist_success_rate"] = s_in / n_in if n_in else None
-            metrics[f"eval/{label}/{spec}/out_dist_success_rate"] = s_out / n_out if n_out else None
+    comp = json.loads(Path(a.compare_json).read_text()) if a.compare_json and Path(a.compare_json).exists() else None
+    # Numbers go into the run's history: W&B gives every numeric key a chart panel, which stays empty for a
+    # number that is only in the summary. The seed is a number too, so it is logged here.
+    numbers = {f"eval/{label}/success_rate": counts["success_rate"], f"eval/{label}/runs": counts["runs"],
+               f"eval/{label}/seed": counts["seed"]}
+    for c in (comp or {}).get("comparisons", []):
+        spec = Path(c["spec"]).stem
+        n_in, s_in = c.get("runs_in_distribution", 0), c.get("successes_in_distribution", 0)
+        n_out, s_out = c.get("runs", 0) - n_in, c.get("successes", 0) - s_in
+        numbers[f"eval/{label}/{spec}/in_dist_runs"] = n_in
+        numbers[f"eval/{label}/{spec}/in_dist_success_rate"] = _rate(s_in, n_in)
+        numbers[f"eval/{label}/{spec}/out_dist_success_rate"] = _rate(s_out, n_out)
+    numbers = {k: v for k, v in numbers.items() if v is not None}
+    # Text: W&B shows it in the run's Overview (summary), not in charts.
+    texts = {f"eval/{label}/git_commit": a.git_commit,  # the evaluating code; can differ from the training commit
+             f"eval/{label}/eval_file": counts["eval_file"],
+             f"eval/{label}/eval_sha256": counts["eval_sha256"]}
+
     # disable_git: resuming the training run must not replace its git commit (the training code) with
     # the commit of the evaluation; that one goes to eval/<label>/git_commit above.
     run = wandb.init(entity=a.entity, project=a.project, id=manifest["wandb_run_id"], resume="allow",
                      settings=wandb.Settings(disable_git=True))
-    images = {}
+    # Everything goes through one log call, so each value is in the run's history and its panel shows it
+    # (values only in the summary leave the workspace's chart panels empty).
+    data: dict = dict(numbers)
+    data[f"eval/{label}/success_table"] = wandb.Table(columns=EVAL_TABLE_COLUMNS, data=eval_split_rows(counts, comp))
+    cols, rows = episode_rows(Path(a.rollout_log))
+    data[f"eval/{label}/episodes"] = wandb.Table(columns=cols, data=rows)
     for fig in sorted(glob.glob(str(Path(a.figures_dir) / "*.png")))[:12] if a.figures_dir else []:
-        images[f"eval/{label}/figures/{Path(fig).stem}"] = wandb.Image(fig)
-    for k, v in metrics.items():
+        data[f"eval/{label}/figures/{Path(fig).stem}"] = wandb.Image(fig)
+    for vid in pick_videos(a.videos_dir, a.max_videos):
+        data[f"eval/{label}/videos/{vid.stem}"] = wandb.Video(str(vid), format="mp4")
+    run.log(data)
+    for k, v in texts.items():
         if v is not None:
             run.summary[k] = v
-    if images:
-        run.log(images)
     run.save(str(a.rollout_log), base_path=str(Path(a.rollout_log).parent), policy="now")
-    if a.compare_json and Path(a.compare_json).exists():
+    if comp is not None:
         run.save(str(a.compare_json), base_path=str(Path(a.compare_json).parent), policy="now")
     run.finish()
-    print(json.dumps({"label": label, **counts, **{k: v for k, v in metrics.items() if "/" in k}}, indent=2))
+    print(json.dumps({"label": label, **counts, **numbers, **{k: v for k, v in texts.items() if v is not None}},
+                     indent=2))
 
 
 def main() -> None:
@@ -477,6 +552,8 @@ def main() -> None:
     we.add_argument("--git-commit", required=True)
     we.add_argument("--compare-json")
     we.add_argument("--figures-dir")
+    we.add_argument("--videos-dir")
+    we.add_argument("--max-videos", type=int, default=6)
 
     rsum = sub.add_parser("rollout-summary")
     rsum.add_argument("--log", required=True)

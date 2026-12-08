@@ -111,5 +111,6 @@ fi
 
 exp_tool wandb-eval --manifest "${MANIFEST}" --rollout-log "${OUT}/rollout.jsonl" --git-commit "$(git_commit)" \
     --entity "${WANDB_ENTITY}" --project "${WANDB_PROJECT}" --label "${LABEL}" \
-    ${COMPARE_JSON:+--compare-json "${COMPARE_JSON}"} ${FIG_DIR:+--figures-dir "${FIG_DIR}"} | tee "${OUT}/summary.json"
+    ${COMPARE_JSON:+--compare-json "${COMPARE_JSON}"} ${FIG_DIR:+--figures-dir "${FIG_DIR}"} \
+    --videos-dir "${OUT}/videos" | tee "${OUT}/summary.json"
 info "results in ${OUT}"
