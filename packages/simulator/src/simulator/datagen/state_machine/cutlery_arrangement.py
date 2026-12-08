@@ -39,6 +39,17 @@ _GRIPPER_CLOSE = -1.0
 _MAX_CARTESIAN_DELTA = 0.018
 _MAX_ROT_DELTA = 0.08
 _IK_DLS_LAMBDA = 0.01
+# Safeguards of the differential IK for the evaluation's farther object positions (v2). Near a stretched
+# (singular) arm, damped least squares with little damping returns very large joint steps, and the
+# redundant joint drifts over a long trajectory into folded poses; both made the arm stall or flail.
+# - the damping rises only near a singular pose (smallest singular value of the Jacobian below
+#   _IK_SINGULAR_EPS), so the hand keeps its accuracy elsewhere;
+# - a null-space term pulls the posture toward the rest pose without moving the hand.
+# A per-step joint cap was tried and removed: it slowed the hand so much that the gripper opened before
+# the knife was lowered, and the dropped knife slid out of its square.
+_IK_DLS_LAMBDA_MAX = 0.1
+_IK_SINGULAR_EPS = 0.04
+_NULLSPACE_GAIN = 0.01  # fraction of the distance to the rest posture per step
 
 _HOVER_Z_OFFSET = 0.15
 _GRASP_Z_OFFSET = 0.08
@@ -60,9 +71,11 @@ _GRASP_RETREAT_PER_OBJECT: dict[str, float] = {
     "knife": 0.025,
 }
 
-_PLACE_OFFSET = 0.10
-
-_SUCCESS_MAX_DIST_XY = 0.15
+# Place at the centre of the task's target squares (side_offset 0.12 m from the plate centre along x) and
+# judge with the same squares (half size 0.05 m) as the task's success term, so an attempt the state
+# machine keeps also passes the task's own check (publish.sh drops episodes that do not).
+_PLACE_OFFSET = 0.12
+_SUCCESS_HALF_SIZE = 0.05
 
 _FRANKA_REST_JOINT_POS = {
     "panda_joint1": 0.0,
@@ -76,11 +89,16 @@ _FRANKA_REST_JOINT_POS = {
     "panda_finger_joint2": 0.04,
 }
 
-# Pick order: fork first (place on +y / left of plate), then knife (place on -y / right)
-_PICK_ORDER = (_KNIFE_NAME, _FORK_NAME)
-_PLACE_X_SIGNS = (+1.0, -1.0)  # fork → +x of plate, knife → -x of plate
+# Pick order: fork first (placed at -x, the robot's left of the plate), then knife (+x, right).
+# Fork first because the knife's target (right of the plate) lies on the fork's handle when the fork
+# starts near it at the evaluation's positions; placed first, the knife rode along with the fork.
+_PICK_ORDER = (_FORK_NAME, _KNIFE_NAME)
+_PLACE_X_SIGNS = (-1.0, +1.0)  # fork -> -x of plate, knife -> +x of plate
 
-_PHASE_DURATIONS_PER_OBJECT = (180, 130, 20, 160, 170, 15, 50)
+# Steps per phase: move above, approach, grasp, lift, move above place, lower to release, retreat.
+# Lowering takes 60 steps (was 15), so the hand is down before the gripper opens even when the arm
+# moves slowly; an object released high falls and can slide out of its square.
+_PHASE_DURATIONS_PER_OBJECT = (180, 130, 20, 160, 170, 60, 50)
 _PHASES_PER_OBJECT = len(_PHASE_DURATIONS_PER_OBJECT)
 
 
@@ -215,17 +233,13 @@ class CutleryArrangementStateMachine(StateMachineBase):
         fork_pos = env.scene[_FORK_NAME].data.root_pos_w - env.scene.env_origins
         knife_pos = env.scene[_KNIFE_NAME].data.root_pos_w - env.scene.env_origins
 
-        done = torch.ones(env.num_envs, dtype=torch.bool, device=env.device)
-
-        fork_dist_xy = torch.norm(fork_pos[:, :2] - plate_pos[:, :2], dim=1)
-        knife_dist_xy = torch.norm(knife_pos[:, :2] - plate_pos[:, :2], dim=1)
-
-        done = torch.logical_and(done, fork_dist_xy <= _SUCCESS_MAX_DIST_XY)
-        done = torch.logical_and(done, knife_dist_xy <= _SUCCESS_MAX_DIST_XY)
-        done = torch.logical_and(done, fork_pos[:, 0] < plate_pos[:, 0]) # fork left
-        done = torch.logical_and(done, knife_pos[:, 0] > plate_pos[:, 0]) # knife right
-
-        return done
+        fork_target = plate_pos[:, :2].clone()
+        fork_target[:, 0] -= _PLACE_OFFSET  # fork left of the plate (-x)
+        knife_target = plate_pos[:, :2].clone()
+        knife_target[:, 0] += _PLACE_OFFSET  # knife right of the plate (+x)
+        fork_in = torch.all(torch.abs(fork_pos[:, :2] - fork_target) <= _SUCCESS_HALF_SIZE, dim=1)
+        knife_in = torch.all(torch.abs(knife_pos[:, :2] - knife_target) <= _SUCCESS_HALF_SIZE, dim=1)
+        return torch.logical_and(fork_in, knife_in)
 
     def check_success(self, env) -> bool:
         """True when every env completed the task."""
@@ -250,11 +264,15 @@ class CutleryArrangementStateMachine(StateMachineBase):
 
         place_target_w = plate_pos_w.clone()
         place_target_w[:, 0] += x_sign * _PLACE_OFFSET
+        phase_in_cycle = self._event % _PHASES_PER_OBJECT
+        if phase_in_cycle in (4, 5):
+            # Carrying: aim the hand so that the OBJECT lands on the target. Where the fingers hold the
+            # object varies (at far starts the hand grips it nearer the robot), so the offset between
+            # hand and object is measured every step instead of assumed.
+            place_target_w[:, :2] += self._ee_pos_w(robot)[:, :2] - obj_pos_w[:, :2]
 
         if self._step_count == 0 and self._event == 0:
             self._initial_ee_pos_w = self._ee_pos_w(robot).clone()
-
-        phase_in_cycle = self._event % _PHASES_PER_OBJECT
 
         target_quat_w = self._gripper_down_quat_w(
             obj_quat_w,
@@ -402,10 +420,11 @@ class CutleryArrangementStateMachine(StateMachineBase):
         delta_rot_root = _clamp_delta(quat_apply(root_quat_inv, delta_rot_w), _MAX_ROT_DELTA)
 
         pose_delta_root = torch.cat([delta_pos_root, delta_rot_root], dim=-1)
-        joint_pos_target = self._arm_joint_pos(robot) + self._compute_delta_joint_pos(
-            pose_delta_root, self._ee_jacobian_root(robot)
-        )
-        joint_pos_target = self._clamp_arm_joint_pos(robot, joint_pos_target)
+        arm_q = self._arm_joint_pos(robot)
+        jacobian = self._ee_jacobian_root(robot)
+        delta_q = self._compute_delta_joint_pos(pose_delta_root, jacobian)
+        delta_q = delta_q + self._nullspace_posture_delta(arm_q, jacobian)
+        joint_pos_target = self._clamp_arm_joint_pos(robot, arm_q + delta_q)
         return torch.cat([joint_pos_target, gripper_cmd], dim=-1)
 
     def _arm_joint_pos(self, robot) -> torch.Tensor:
@@ -427,13 +446,26 @@ class CutleryArrangementStateMachine(StateMachineBase):
 
     def _compute_delta_joint_pos(self, pose_delta: torch.Tensor, jacobian: torch.Tensor) -> torch.Tensor:
         jacobian_t = torch.transpose(jacobian, dim0=1, dim1=2)
-        lambda_matrix = (_IK_DLS_LAMBDA**2) * torch.eye(
+        # Damping squared per env: _IK_DLS_LAMBDA**2, raised toward _IK_DLS_LAMBDA_MAX**2 as the smallest
+        # singular value falls below _IK_SINGULAR_EPS (the arm nears a singular pose).
+        sigma_min = torch.linalg.svdvals(jacobian)[:, -1]
+        closeness = torch.clamp(1.0 - (sigma_min / _IK_SINGULAR_EPS) ** 2, min=0.0)
+        lambda_sq = _IK_DLS_LAMBDA**2 + closeness * (_IK_DLS_LAMBDA_MAX**2 - _IK_DLS_LAMBDA**2)
+        lambda_matrix = lambda_sq[:, None, None] * torch.eye(
             jacobian.shape[1], device=jacobian.device, dtype=jacobian.dtype
         )
         delta_joint_pos = (
             jacobian_t @ torch.inverse(jacobian @ jacobian_t + lambda_matrix) @ pose_delta.unsqueeze(-1)
         )
         return delta_joint_pos.squeeze(-1)
+
+    def _nullspace_posture_delta(self, arm_q: torch.Tensor, jacobian: torch.Tensor) -> torch.Tensor:
+        """Joint step toward the rest posture, projected so that it does not move the hand."""
+        rest = self._rest_joint_pos[:, self._arm_joint_ids]
+        j_pinv = torch.linalg.pinv(jacobian)  # exact pseudo-inverse: the projection leaves the hand still
+        eye = torch.eye(jacobian.shape[2], device=jacobian.device, dtype=jacobian.dtype)
+        projector = eye.unsqueeze(0) - j_pinv @ jacobian
+        return (projector @ (_NULLSPACE_GAIN * (rest - arm_q)).unsqueeze(-1)).squeeze(-1)
 
     def _clamp_arm_joint_pos(self, robot, joint_pos: torch.Tensor) -> torch.Tensor:
         joint_pos_limits = getattr(robot.data, "soft_joint_pos_limits", None)

@@ -45,6 +45,14 @@ parser.add_argument(
     "and the highest z each object reached. For finding where the state machine fails; changes nothing recorded.",
 )
 parser.add_argument(
+    "--attempt_video_dir",
+    type=str,
+    default=None,
+    help="Optional folder: MP4s (front | wrist, half size, 30 fps) of the first --attempt_video_max attempts, "
+    "saved or not, named attempt_<n>_<succeeded|failed>.mp4. For finding where the state machine fails.",
+)
+parser.add_argument("--attempt_video_max", type=int, default=16, help="Attempts filmed for --attempt_video_dir.")
+parser.add_argument(
     "--dataset_file", type=str, default="./datasets/dataset.hdf5", help="File path to export recorded demos."
 )
 parser.add_argument("--resume", action="store_true", help="Whether to resume recording in the existing dataset file.")
@@ -365,6 +373,11 @@ def main():
 
     rate_limiter = RateLimiter(args_cli.step_hz)
     attempt_log = None
+    attempt_video = None
+    if args_cli.attempt_video_dir:
+        from simulator.utils.rollout_video import RolloutVideoRecorder
+
+        attempt_video = RolloutVideoRecorder(args_cli.attempt_video_dir, args_cli.attempt_video_max)
 
     if hasattr(env, "initialize"):
         env.initialize()
@@ -377,7 +390,9 @@ def main():
 
     fall_check_object_names = tuple(getattr(sm, "task_object_names", ()))
     if args_cli.attempt_log:
-        attempt_log = AttemptLog(args_cli.attempt_log, fall_check_object_names)
+        # Fixed objects too (e.g. a plate the arm can push), when the scene has them.
+        fixed = tuple(n for n in ("plate", "storage_box") if n in env.scene.keys())
+        attempt_log = AttemptLog(args_cli.attempt_log, fall_check_object_names + fixed)
 
     resume_recorded_demo_count = 0
     if args_cli.record and args_cli.resume:
@@ -411,6 +426,9 @@ def main():
                 if sm.is_episode_done:
                     if attempt_log is not None:
                         attempt_log.end(env, sm, next_episode_idx)
+                    if attempt_video is not None:
+                        ok = sm.success_mask(env).bool().tolist()
+                        attempt_video.end_round({e: "succeeded" if ok[e] else "failed" for e in range(env.num_envs)})
                     (
                         next_episode_idx,
                         current_recorded_demo_count,
@@ -444,13 +462,18 @@ def main():
                         start_record_state = True
                         if attempt_log is not None:
                             attempt_log.begin(env)
+                        if attempt_video is not None:
+                            # file names count attempts from 1, like the [Data Usage] lines
+                            attempt_video.start_round(next_episode_idx, env.num_envs)
 
                     sm.pre_step(env)
                     actions = sm.get_action(env)
-                    env.step(actions)
+                    step_obs = env.step(actions)[0]
                     sm.advance()
                     if attempt_log is not None:
                         attempt_log.step(env)
+                    if attempt_video is not None and isinstance(step_obs, dict):
+                        attempt_video.add(step_obs.get("policy", {}), [False] * env.num_envs)
 
                     if fall_check_object_names and _any_object_fell(
                         env, fall_check_object_names, _FALL_THRESHOLD_Z
