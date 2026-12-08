@@ -167,5 +167,8 @@ Files: `packages/simulator/src/simulator/datagen/state_machine/cutlery_arrangeme
   points. The final rate will be measured on the full v2 recording.
 - The constants (object extents, flat heights, clearances) are measured for these USD assets and this
   task. Other objects need new values.
+- Fork first relies on a gap of about 2 cm (computed from the USD bounding boxes) between the placed fork
+  (y up to 2.95) and the knife's near end (y from 2.97 in the v2 range). Widening the knife's range toward
+  the robot (smaller y) closes the gap and needs a new check.
 - The state machine still uses fixed phase durations. It does not react to a failed grasp; such
   attempts are simply not saved.
