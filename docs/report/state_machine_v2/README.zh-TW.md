@@ -116,6 +116,8 @@ state machine 原本先拿刀。刀子的目標位置（盤子右邊）在叉子
 | 最終版，沒有 3.5 | 11/16 | 11/16 |
 | 最終版，加上 3.5 | 16/16 | 15/16 |
 
+用最終版 state machine 做的第一次正式錄製（commit `b4eace3`，72 次嘗試，contribution `phy-ai-11/cutlery-arrangement-contrib-yew02-sm-20261208-2120`）：**存下 69/72（96%）**。失敗的 3 次中，1 次什麼都沒夾起；2 次叉子最後斜放，被 3.6 的平放檢查排除。log：`attempt_logs/attempts_record_v2_contrib1.jsonl`。
+
 最終版的刀叉都落在離方格中心約 1 cm 的位置，盤子也沒有被推動。隨機起點下仍有 1/16 失敗：刀叉並排，而且是在 3.5 修正之前錄的。一個 episode 現在約 26 秒（v1 是 24 秒），遠低於 eval 的 40 秒限制。
 
 ## 5. 對 dataset 的意義

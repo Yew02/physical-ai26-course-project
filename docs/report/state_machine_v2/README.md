@@ -154,6 +154,11 @@ Side-by-side starts (knife x 6.97–7.00, fork x 7.00–7.03, seed 11, 16 starts
 | final, without 3.5 | 11/16 | 11/16 |
 | final, with 3.5 | 16/16 | 15/16 |
 
+First full recording with the final state machine (commit `b4eace3`, 72 attempts, contribution
+`phy-ai-11/cutlery-arrangement-contrib-yew02-sm-20261208-2120`): **69/72 saved (96%)**. One failure grasped
+nothing; in two the fork ended tilted and the flat check (3.6) rejected them. Log:
+`attempt_logs/attempts_record_v2_contrib1.jsonl`.
+
 In the final version both pieces land about 1 cm from their square centres, and the plate does not move.
 One attempt in 16 still fails at random starts: knife and fork side by side, recorded before fix 3.5.
 An episode now takes about 26 s (v1: 24 s), well inside the 40 s evaluation limit.
