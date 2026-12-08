@@ -86,6 +86,11 @@ _NEIGHBOUR_X_CLEARANCE = 0.06  # m between root x positions below which the fing
 _NEIGHBOUR_Y_MARGIN = 0.025  # m kept between the grip and the knife's near end
 _HANDLE_END_MARGIN = 0.02  # m kept between the grip and the fork's handle end
 _SUCCESS_HALF_SIZE = 0.05
+# Stricter than the task: an attempt is also kept only if both pieces lie flat. A piece gripped near the
+# end of its handle can turn in the fingers and land tilted; the task's check (x, y only) would pass it,
+# but it is a poor demonstration. Root heights of the flat pieces (env-local z), from the logged attempts.
+_FLAT_ROOT_Z = {_FORK_NAME: 0.705, _KNIFE_NAME: 0.7125}
+_FLAT_Z_TOLERANCE = 0.006
 
 _FRANKA_REST_JOINT_POS = {
     "panda_joint1": 0.0,
@@ -249,7 +254,9 @@ class CutleryArrangementStateMachine(StateMachineBase):
         knife_target[:, 0] += _PLACE_OFFSET  # knife right of the plate (+x)
         fork_in = torch.all(torch.abs(fork_pos[:, :2] - fork_target) <= _SUCCESS_HALF_SIZE, dim=1)
         knife_in = torch.all(torch.abs(knife_pos[:, :2] - knife_target) <= _SUCCESS_HALF_SIZE, dim=1)
-        return torch.logical_and(fork_in, knife_in)
+        fork_flat = torch.abs(fork_pos[:, 2] - _FLAT_ROOT_Z[_FORK_NAME]) <= _FLAT_Z_TOLERANCE
+        knife_flat = torch.abs(knife_pos[:, 2] - _FLAT_ROOT_Z[_KNIFE_NAME]) <= _FLAT_Z_TOLERANCE
+        return fork_in & knife_in & fork_flat & knife_flat
 
     def check_success(self, env) -> bool:
         """True when every env completed the task."""
