@@ -75,6 +75,8 @@ esac
 # Headless state machine: no real-time limit unless the caller sets one.
 STEP_HZ=()
 if [ "${METHOD}" = sm ] && [[ " ${EXTRA[*]+"${EXTRA[*]}"} " != *" --step_hz"* ]]; then STEP_HZ=(--step_hz 1000); fi
+# State machine: log every attempt, saved or not (failures are not in the dataset; the card counts them).
+ATTEMPT_LOG=()
 [[ "${NUM}" =~ ^[1-9][0-9]*$ ]] || die "--num must be a positive number"
 require_clean_git
 require_pushed
@@ -87,6 +89,9 @@ DS_DIR="${EXP_ROOT}/datasets/${REPO_ID}"
 SIDE_DIR="${DS_DIR}.exp"
 [ -e "${DS_DIR}" ] && die "${DS_DIR} exists"
 mkdir -p "${SIDE_DIR}"
+if [ "${METHOD}" = sm ] && [[ " ${EXTRA[*]+"${EXTRA[*]}"} " != *" --attempt_log"* ]]; then
+    ATTEMPT_LOG=(--attempt_log "${SIDE_DIR}/attempt_log.jsonl")
+fi
 
 # Collection settings against upstream (stat first, then the full diff) for the dataset card.
 BASE_REF=""
@@ -109,7 +114,8 @@ if [ "${METHOD}" = sm ]; then
     python scripts/datagen/generate.py --task "${TASK_ID}" --num_demos "${NUM}" --num_envs "${NUM_ENVS}" \
         --seed "${SEED}" --device cuda --enable_cameras --headless \
         --record --use_lerobot_recorder --lerobot_dataset_repo_id "${REPO_ID}" \
-        --success_log "${SIDE_DIR}/success_log.jsonl" "${STEP_HZ[@]+"${STEP_HZ[@]}"}" "${EXTRA[@]+"${EXTRA[@]}"}" \
+        --success_log "${SIDE_DIR}/success_log.jsonl" "${STEP_HZ[@]+"${STEP_HZ[@]}"}" \
+        "${ATTEMPT_LOG[@]+"${ATTEMPT_LOG[@]}"}" "${EXTRA[@]+"${EXTRA[@]}"}" \
         2>&1 | tee "${SIDE_DIR}/record.log"
 else
     python scripts/teleop.py --task "${TASK_ID}" --teleop_device keyboard --num_demos "${NUM}" \
@@ -124,8 +130,19 @@ set -e
 exp_tool finalize-contrib --dataset "${DS_DIR}" --repo "${REPO_ID}" --method "${METHOD_NAME}" --who "${WHO}" \
     --task-id "${TASK_ID}" --git-commit "$(git_commit)" --seed "${SEED}" --note "${NOTE}" \
     --success-log "${SIDE_DIR}/success_log.jsonl" --collection-diff "${SIDE_DIR}/collection_config.diff" \
-    --max-length-s "${EPISODE_LENGTH_S}"
+    --max-length-s "${EPISODE_LENGTH_S}" \
+    ${ATTEMPT_LOG[1]:+--attempt-log "${ATTEMPT_LOG[1]}"}
 echo "${REPO_ID}" > "${DS_DIR}/.exp_repo_id"
+
+# Coverage against the team's specs, shown in the dataset card (coverage/*.png). A failure here only
+# leaves the card without figures; the recording is complete.
+if MPLBACKEND=Agg "$(dirname "$0")/inspect.sh" --task "${TASK_SLUG}" --dataset "${DS_DIR}" > "${SIDE_DIR}/inspect.txt" 2>&1; then
+    exp_tool card-coverage --dataset "${DS_DIR}" --figures "${EXP_ROOT}/stores/inspect-$(basename "${DS_DIR}")/figures" \
+        --spec-dir "${SPEC_DIR#"${EXP_ROOT}"/}" || warn "coverage figures not added to the card"
+    grep -E "RESULT|VIOLATION" "${SIDE_DIR}/inspect.txt" | head -20 || true
+else
+    warn "inspect.sh failed (see ${SIDE_DIR}/inspect.txt); the card has no coverage figures"
+fi
 cp "${SIDE_DIR}/record.log" "${DS_DIR}/meta/record.log" 2>/dev/null || true
 
 if [ "${UPLOAD}" = 1 ]; then

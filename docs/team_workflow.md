@@ -160,7 +160,10 @@ scripts/exp/record.sh --task cutlery_arrangement --method teleop --num 20 --note
 
 Changing the collection (randomization ranges, light ranges, state machine constants) means:
 edit, **commit**, then record. The dataset card shows the diff of the task's collection files
-against the course repository, so nobody has to remember what was changed.
+against the course repository, so nobody has to remember what was changed. It also shows the
+coverage figures of the recording (`coverage/*.png`, from `inspect.sh`) and, for the state machine, how
+many attempts were made and saved: failed attempts are not in the dataset, but every attempt is listed
+in `meta/attempt_log.jsonl`.
 
 During teleoperation the terminal warns when the task's success check is false at the moment
 **N** is pressed; such episodes are dropped at publish time.

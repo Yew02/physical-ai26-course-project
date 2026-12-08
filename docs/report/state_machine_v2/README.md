@@ -40,7 +40,7 @@ opt-in options were added; neither changes what is recorded:
 
 Every version below ran the same 16 starts (seed 7, 4 parallel environments). Success is counted with the
 **task's own rule**: each piece inside its 10 × 10 cm square, 12 cm left or right of the plate centre.
-The raw logs are in [`attempt_logs/`](attempt_logs/).
+The numbers below were computed from these logs.
 
 ## 3. Failures found and fixes
 
@@ -156,8 +156,7 @@ Side-by-side starts (knife x 6.97–7.00, fork x 7.00–7.03, seed 11, 16 starts
 
 First full recording with the final state machine (commit `b4eace3`, 72 attempts, contribution
 `phy-ai-11/cutlery-arrangement-contrib-yew02-sm-20261208-2120`): **69/72 saved (96%)**. One failure grasped
-nothing; in two the fork ended tilted and the flat check (3.6) rejected them. Log:
-`attempt_logs/attempts_record_v2_contrib1.jsonl`.
+nothing; in two the fork ended tilted and the flat check (3.6) rejected them.
 
 In the final version both pieces land about 1 cm from their square centres, and the plate does not move.
 One attempt in 16 still fails at random starts: knife and fork side by side, recorded before fix 3.5.

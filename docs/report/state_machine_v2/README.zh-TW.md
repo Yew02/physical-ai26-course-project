@@ -28,7 +28,7 @@ eval 的幾何帶來兩個後果：
 - `--attempt_log FILE`：每次嘗試（不論成敗）寫一行 JSON，內容是每個物體（包括盤子）的起點和終點，以及刀叉被抬起的最高高度。
 - `--attempt_video_dir DIR`：每次嘗試錄一支 MP4（front | wrist 相機），檔名標記 `..._succeeded` 或 `..._failed`。
 
-下面每個版本都跑同樣的 16 個起點（seed 7，4 個平行環境）。成功與否用**課程任務本身的規則**判定：刀叉各自落在盤子中心左右 12 cm 處、10 × 10 cm 的方格內。原始 log 在 [`attempt_logs/`](attempt_logs/)。
+下面每個版本都跑同樣的 16 個起點（seed 7，4 個平行環境）。成功與否用**課程任務本身的規則**判定：刀叉各自落在盤子中心左右 12 cm 處、10 × 10 cm 的方格內。下面的數字都是從這些 log 算出來的。
 
 ## 3. 發現的失敗與修正
 
@@ -116,7 +116,7 @@ state machine 原本先拿刀。刀子的目標位置（盤子右邊）在叉子
 | 最終版，沒有 3.5 | 11/16 | 11/16 |
 | 最終版，加上 3.5 | 16/16 | 15/16 |
 
-用最終版 state machine 做的第一次正式錄製（commit `b4eace3`，72 次嘗試，contribution `phy-ai-11/cutlery-arrangement-contrib-yew02-sm-20261208-2120`）：**存下 69/72（96%）**。失敗的 3 次中，1 次什麼都沒夾起；2 次叉子最後斜放，被 3.6 的平放檢查排除。log：`attempt_logs/attempts_record_v2_contrib1.jsonl`。
+用最終版 state machine 做的第一次正式錄製（commit `b4eace3`，72 次嘗試，contribution `phy-ai-11/cutlery-arrangement-contrib-yew02-sm-20261208-2120`）：**存下 69/72（96%）**。失敗的 3 次中，1 次什麼都沒夾起；2 次叉子最後斜放，被 3.6 的平放檢查排除。
 
 最終版的刀叉都落在離方格中心約 1 cm 的位置，盤子也沒有被推動。隨機起點下仍有 1/16 失敗：刀叉並排，而且是在 3.5 修正之前錄的。一個 episode 現在約 26 秒（v1 是 24 秒），遠低於 eval 的 40 秒限制。
 
