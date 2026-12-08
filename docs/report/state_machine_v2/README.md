@@ -71,6 +71,26 @@ handle when the fork starts near it, so the knife landed on the fork and was the
 **Fix:** pick the **fork first**. Its target (left of the plate) never touches the knife, and the knife's
 target is free by the time the knife is placed.
 
+Top view at the moment the fork is placed (y grows away from the robot; extents from the USD bounding
+boxes):
+
+```
+   y
+ 3.20 ┤         ┌─────┐
+      │         │knife│  ← still at its start, waiting to be picked second
+ 2.97 ┤         └─────┘  ← the knife's end nearest the robot
+      │            ↕ about 2 cm gap
+ 2.95 ┤   ┌────┐
+      │   │fork│   (plate)   ← fork just placed left of the plate
+ 2.75 ┤   └────┘
+      └──────────────────── x
+         6.83 … 6.93   (knife x: 6.88 … 7.00)
+```
+
+The placed fork and the waiting knife overlap in x, so only their y extents keep them apart: the fork
+reaches y 2.95, the knife's near end is at y ≥ 2.97 (its root is at y ≥ 3.10 and the blade extends
+12.6 cm toward the robot). Then the knife goes to the right of the plate, where nothing lies any more.
+
 ### 3.3 Placing with the hand instead of the piece
 
 Where the fingers hold a piece varies; at far starts the hand grips the knife nearer the robot.
