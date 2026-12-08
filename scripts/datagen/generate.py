@@ -24,6 +24,7 @@ if multiprocessing.get_start_method() != "spawn":
     multiprocessing.set_start_method("spawn", force=True)
 
 import argparse
+import json
 import os
 import signal
 import time
@@ -36,6 +37,13 @@ parser.add_argument("--task", type=str, required=True, help="Name of the task.")
 parser.add_argument("--seed", type=int, default=None, help="Seed for the environment.")
 parser.add_argument("--record", action="store_true", help="Whether to enable record function.")
 parser.add_argument("--step_hz", type=int, default=60, help="Environment stepping rate in Hz.")
+parser.add_argument(
+    "--attempt_log",
+    type=str,
+    default=None,
+    help="Optional JSONL file: every attempt (saved or not) with its success, start and final object positions "
+    "and the highest z each object reached. For finding where the state machine fails; changes nothing recorded.",
+)
 parser.add_argument(
     "--dataset_file", type=str, default="./datasets/dataset.hdf5", help="File path to export recorded demos."
 )
@@ -200,6 +208,51 @@ def _any_object_fell(env, object_names, z_threshold: float) -> bool:
     return False
 
 
+def _object_positions(env, names) -> dict:
+    """Env-local root positions of ``names``: {name: (num_envs, 3) tensor}."""
+    return {n: (env.scene[n].data.root_pos_w - env.scene.env_origins).clone() for n in names}
+
+
+class AttemptLog:
+    """One JSON line per attempt and env (see --attempt_log)."""
+
+    def __init__(self, path: str, names):
+        self.path = path
+        self.names = tuple(names)
+        self.start = None
+        self.max_z = None
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+
+    def begin(self, env) -> None:
+        self.start = _object_positions(env, self.names)
+        self.max_z = {n: p[:, 2].clone() for n, p in self.start.items()}
+
+    def step(self, env) -> None:
+        if self.max_z is None:
+            return
+        for n, p in _object_positions(env, self.names).items():
+            self.max_z[n] = torch.maximum(self.max_z[n], p[:, 2])
+
+    def end(self, env, sm, first_episode: int) -> None:
+        if self.start is None:
+            return
+        final = _object_positions(env, self.names)
+        try:
+            success = sm.success_mask(env).bool().tolist()
+        except Exception:
+            success = [None] * env.num_envs
+        with open(self.path, "a") as f:
+            for e in range(env.num_envs):
+                rec = {"attempt": first_episode + e, "env": e, "success": success[e]}
+                for n in self.names:
+                    rec[n] = {"start": [round(v, 4) for v in self.start[n][e].tolist()],
+                              "final": [round(v, 4) for v in final[n][e].tolist()],
+                              "max_lift": round(float(self.max_z[n][e] - self.start[n][e, 2]), 4)}
+                f.write(json.dumps(rec) + "\n")
+        self.start = None
+        self.max_z = None
+
+
 def _on_episode_done(
     env,
     sm,
@@ -311,6 +364,7 @@ def main():
         success_log = SuccessLog(args_cli.success_log, success_term, getattr(env_cfg, "tracked_object_names", []))
 
     rate_limiter = RateLimiter(args_cli.step_hz)
+    attempt_log = None
 
     if hasattr(env, "initialize"):
         env.initialize()
@@ -322,6 +376,8 @@ def main():
     sm.reset()
 
     fall_check_object_names = tuple(getattr(sm, "task_object_names", ()))
+    if args_cli.attempt_log:
+        attempt_log = AttemptLog(args_cli.attempt_log, fall_check_object_names)
 
     resume_recorded_demo_count = 0
     if args_cli.record and args_cli.resume:
@@ -353,6 +409,8 @@ def main():
         while simulation_app.is_running() and not simulation_app.is_exiting() and not interrupted:
             with torch.inference_mode():
                 if sm.is_episode_done:
+                    if attempt_log is not None:
+                        attempt_log.end(env, sm, next_episode_idx)
                     (
                         next_episode_idx,
                         current_recorded_demo_count,
@@ -384,11 +442,15 @@ def main():
                         if args_cli.record:
                             print("Start Recording!!!")
                         start_record_state = True
+                        if attempt_log is not None:
+                            attempt_log.begin(env)
 
                     sm.pre_step(env)
                     actions = sm.get_action(env)
                     env.step(actions)
                     sm.advance()
+                    if attempt_log is not None:
+                        attempt_log.step(env)
 
                     if fall_check_object_names and _any_object_fell(
                         env, fall_check_object_names, _FALL_THRESHOLD_Z
