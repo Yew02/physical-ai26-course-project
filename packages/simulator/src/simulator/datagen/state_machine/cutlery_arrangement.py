@@ -75,6 +75,16 @@ _GRASP_RETREAT_PER_OBJECT: dict[str, float] = {
 # judge with the same squares (half size 0.05 m) as the task's success term, so an attempt the state
 # machine keeps also passes the task's own check (publish.sh drops episodes that do not).
 _PLACE_OFFSET = 0.12
+
+# Side-by-side cutlery. Knife and fork lie parallel to world y and the fingers close along x, so when the
+# knife lies right next to the fork a finger lands on the knife and both are grabbed (or neither). The
+# fork, picked first, is then gripped farther down its handle (toward the robot, -y), past the knife's
+# near end. Extents along world y from each object's root, as spawned (from the USD bounding boxes).
+_FORK_Y_EXTENT = (-0.146, 0.051)
+_KNIFE_Y_EXTENT = (-0.126, 0.042)  # the knife is rotated 180 deg about z
+_NEIGHBOUR_X_CLEARANCE = 0.06  # m between root x positions below which the fingers would hit the knife
+_NEIGHBOUR_Y_MARGIN = 0.025  # m kept between the grip and the knife's near end
+_HANDLE_END_MARGIN = 0.02  # m kept between the grip and the fork's handle end
 _SUCCESS_HALF_SIZE = 0.05
 
 _FRANKA_REST_JOINT_POS = {
@@ -288,6 +298,8 @@ class CutleryArrangementStateMachine(StateMachineBase):
             robot_root_pos_w,
             _GRASP_RETREAT_PER_OBJECT.get(obj_name, 0.0),
         )
+        if obj_name == _FORK_NAME:
+            grasp_anchor_w = self._fork_grip_clear_of_knife(grasp_anchor_w, obj_pos_w, env)
 
         if phase_in_cycle == 0:
             target_pos_w, gripper_cmd = self._phase_move_above_object(obj_pos_w, num_envs, device)
@@ -305,6 +317,18 @@ class CutleryArrangementStateMachine(StateMachineBase):
             target_pos_w, gripper_cmd = self._phase_retreat(place_target_w, num_envs, device)
 
         return self._joint_position_franka_action(env, target_pos_w, target_quat_w, gripper_cmd)
+
+    @staticmethod
+    def _fork_grip_clear_of_knife(anchor_w: torch.Tensor, fork_pos_w: torch.Tensor, env) -> torch.Tensor:
+        """Move the fork's grip down its handle (-y) past the knife's near end when the knife lies beside it."""
+        knife_pos_w = env.scene[_KNIFE_NAME].data.root_pos_w
+        beside = torch.abs(knife_pos_w[:, 0] - fork_pos_w[:, 0]) < _NEIGHBOUR_X_CLEARANCE
+        clear_y = knife_pos_w[:, 1] + _KNIFE_Y_EXTENT[0] - _NEIGHBOUR_Y_MARGIN
+        lowest_y = fork_pos_w[:, 1] + _FORK_Y_EXTENT[0] + _HANDLE_END_MARGIN
+        grip_y = torch.maximum(torch.minimum(anchor_w[:, 1], clear_y), lowest_y)
+        out = anchor_w.clone()
+        out[:, 1] = torch.where(beside, grip_y, anchor_w[:, 1])
+        return out
 
     # ------------------------------------------------------------------
     # Phase helpers
