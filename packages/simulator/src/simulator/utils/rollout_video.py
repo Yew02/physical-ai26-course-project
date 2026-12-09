@@ -4,6 +4,10 @@ Used by ``scripts/rollout.py --video_dir DIR --video_episodes N``: the first N
 evaluation episodes are written to ``DIR/episode_<idx>_<status>.mp4``. It only
 reads the camera observations the policy already receives, so it never changes
 what the policy sees or the success rate.
+
+With ``keep=("failed",)`` every episode is filmed but only the failed ones are
+kept (``scripts/datagen/generate.py`` saves the state machine's failed attempts
+this way, outside the dataset).
 """
 
 from __future__ import annotations
@@ -22,8 +26,10 @@ def _to_uint8(img) -> np.ndarray:
 
 class RolloutVideoRecorder:
     def __init__(self, out_dir: str | Path, max_episodes: int, fps: int = 30, stride: int = 2,
-                 cameras: tuple[str, ...] = ("front", "wrist"), scale: float = 0.5):
+                 cameras: tuple[str, ...] = ("front", "wrist"), scale: float = 0.5,
+                 keep: tuple[str, ...] | None = None):
         self.out_dir = Path(out_dir)
+        self.keep = keep  # statuses whose videos are kept (None: all)
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.max_episodes = max_episodes
         self.fps, self.stride, self.cameras, self.scale = fps, stride, cameras, scale
@@ -65,5 +71,9 @@ class RolloutVideoRecorder:
     def end_round(self, statuses: dict[int, str]) -> None:
         for e, (writer, path) in self._writers.items():
             writer.close()
-            path.rename(path.with_name(f"{path.stem}_{statuses.get(e, 'unknown')}.mp4"))
+            status = statuses.get(e, "unknown")
+            if self.keep is not None and status not in self.keep:
+                path.unlink(missing_ok=True)
+            else:
+                path.rename(path.with_name(f"{path.stem}_{status}.mp4"))
         self._writers = {}

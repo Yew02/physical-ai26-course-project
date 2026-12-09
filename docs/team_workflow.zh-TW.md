@@ -150,7 +150,7 @@ scripts/exp/record.sh --task cutlery_arrangement --method teleop --num 20 --note
 
 如果要改錄製設定（物件位置範圍、光照範圍、state machine 常數），順序是：修改 → **commit** → 錄製。
 dataset card 會自動附上這個任務的錄製設定和課程原始 repo 的差異，不用靠人記得改了什麼。
-card 也會顯示這次錄製的覆蓋圖（`coverage/*.png`，由 `inspect.sh` 產生）；用 state machine 錄製時，還會顯示嘗試了幾次、存下幾次。失敗的嘗試不會進 dataset，但每一次嘗試都記錄在 `meta/attempt_log.jsonl`。
+card 也會顯示這次錄製的覆蓋圖（`coverage/*.png`，由 `inspect.sh` 產生）；用 state machine 錄製時，還會顯示嘗試了幾次、存下幾次。失敗的嘗試不會進 dataset，但每一次嘗試都記錄在 `meta/attempt_log.jsonl`。每次失敗的嘗試也會錄成影片（front | wrist），存在錄製那台機器的 `datasets/<repo id>.exp/failed_videos/episode_<n>_failed.mp4`，在 dataset 之外，不會上傳；`<n>` 對應 log 裡 `[Data Usage]` 的編號。不想錄影就在 `record.sh` 加 `--no-failed-videos`。
 
 teleop 時，如果按下 **N** 的當下任務的成功條件不成立，終端機會顯示警告；這類 episode 在發佈時會被剔除。
 

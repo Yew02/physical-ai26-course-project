@@ -14,6 +14,8 @@
 #                      at most 4; teleop always 1)
 #   --seed N           environment seed (default: current time; always written to the card)
 #   --note "text"      free text for the dataset card (why this data was recorded)
+#   --no-failed-videos sm only: do not film the failed attempts (by default every failed attempt is filmed
+#                      into datasets/<repo id>.exp/failed_videos/, outside the dataset; never uploaded)
 #   --no-upload        keep the dataset local (datasets/<repo id>) and upload later with --upload-only
 #   --upload-only <local dataset dir>   upload a finished local contribution
 #   -- <args>          passed to generate.py / teleop.py unchanged (e.g. -- --step_hz 120)
@@ -28,7 +30,7 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 
-TASK="" METHOD="" NUM="" NUM_ENVS=auto SEED="" NOTE="" UPLOAD=1 UPLOAD_ONLY="" EXTRA=()
+TASK="" METHOD="" NUM="" NUM_ENVS=auto SEED="" NOTE="" UPLOAD=1 UPLOAD_ONLY="" FAILED_VIDEOS=1 EXTRA=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --task) TASK="$2"; shift 2 ;;
@@ -38,6 +40,7 @@ while [ $# -gt 0 ]; do
         --seed) SEED="$2"; shift 2 ;;
         --note) NOTE="$2"; shift 2 ;;
         --no-upload) UPLOAD=0; shift ;;
+        --no-failed-videos) FAILED_VIDEOS=0; shift ;;
         --upload-only) UPLOAD_ONLY="$2"; shift 2 ;;
         --) shift; EXTRA=("$@"); break ;;
         -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
@@ -92,6 +95,12 @@ mkdir -p "${SIDE_DIR}"
 if [ "${METHOD}" = sm ] && [[ " ${EXTRA[*]+"${EXTRA[*]}"} " != *" --attempt_log"* ]]; then
     ATTEMPT_LOG=(--attempt_log "${SIDE_DIR}/attempt_log.jsonl")
 fi
+# State machine: film every failed attempt (failures are not in the dataset; the videos show why they failed).
+FAILED_VIDEO=()
+if [ "${METHOD}" = sm ]; then
+    if [ "${FAILED_VIDEOS}" = 1 ]; then FAILED_VIDEO=(--failed_video_dir "${SIDE_DIR}/failed_videos")
+    else FAILED_VIDEO=(--no_failed_videos); fi
+fi
 
 # Collection settings against upstream (stat first, then the full diff) for the dataset card.
 BASE_REF=""
@@ -115,7 +124,7 @@ if [ "${METHOD}" = sm ]; then
         --seed "${SEED}" --device cuda --enable_cameras --headless \
         --record --use_lerobot_recorder --lerobot_dataset_repo_id "${REPO_ID}" \
         --success_log "${SIDE_DIR}/success_log.jsonl" "${STEP_HZ[@]+"${STEP_HZ[@]}"}" \
-        "${ATTEMPT_LOG[@]+"${ATTEMPT_LOG[@]}"}" "${EXTRA[@]+"${EXTRA[@]}"}" \
+        "${ATTEMPT_LOG[@]+"${ATTEMPT_LOG[@]}"}" "${FAILED_VIDEO[@]+"${FAILED_VIDEO[@]}"}" "${EXTRA[@]+"${EXTRA[@]}"}" \
         2>&1 | tee "${SIDE_DIR}/record.log"
 else
     python scripts/teleop.py --task "${TASK_ID}" --teleop_device keyboard --num_demos "${NUM}" \
@@ -144,6 +153,9 @@ else
     warn "inspect.sh failed (see ${SIDE_DIR}/inspect.txt); the card has no coverage figures"
 fi
 cp "${SIDE_DIR}/record.log" "${DS_DIR}/meta/record.log" 2>/dev/null || true
+if [ -d "${SIDE_DIR}/failed_videos" ]; then
+    info "failed attempts filmed: $(find "${SIDE_DIR}/failed_videos" -name '*_failed.mp4' | wc -l) video(s) in ${SIDE_DIR}/failed_videos (not uploaded)"
+fi
 
 if [ "${UPLOAD}" = 1 ]; then
     upload_contrib "${DS_DIR}"

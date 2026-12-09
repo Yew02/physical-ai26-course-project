@@ -163,7 +163,10 @@ edit, **commit**, then record. The dataset card shows the diff of the task's col
 against the course repository, so nobody has to remember what was changed. It also shows the
 coverage figures of the recording (`coverage/*.png`, from `inspect.sh`) and, for the state machine, how
 many attempts were made and saved: failed attempts are not in the dataset, but every attempt is listed
-in `meta/attempt_log.jsonl`.
+in `meta/attempt_log.jsonl`. Every failed attempt is also filmed (front | wrist) into
+`datasets/<repo id>.exp/failed_videos/episode_<n>_failed.mp4` on the machine that recorded, outside the
+dataset and never uploaded; `<n>` matches the `[Data Usage]` lines of the log. Add `--no-failed-videos`
+to `record.sh` to skip the filming.
 
 During teleoperation the terminal warns when the task's success check is false at the moment
 **N** is pressed; such episodes are dropped at publish time.

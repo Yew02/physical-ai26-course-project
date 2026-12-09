@@ -53,6 +53,18 @@ parser.add_argument(
 )
 parser.add_argument("--attempt_video_max", type=int, default=16, help="Attempts filmed for --attempt_video_dir.")
 parser.add_argument(
+    "--failed_video_dir",
+    type=str,
+    default=None,
+    help="Folder for MP4s (front | wrist, half size, 30 fps) of every FAILED attempt, named "
+    "episode_<n>_failed.mp4 (n counts attempts from 1, like the [Data Usage] lines). Failed attempts are never "
+    "saved to the dataset; these videos show why they failed. On by default when recording: "
+    "<dataset>.exp/failed_videos next to a LeRobot dataset, <dataset file>.failed_videos otherwise.",
+)
+parser.add_argument(
+    "--no_failed_videos", action="store_true", help="Do not film the failed attempts (see --failed_video_dir)."
+)
+parser.add_argument(
     "--dataset_file", type=str, default="./datasets/dataset.hdf5", help="File path to export recorded demos."
 )
 parser.add_argument("--resume", action="store_true", help="Whether to resume recording in the existing dataset file.")
@@ -137,6 +149,24 @@ def auto_terminate(env: ManagerBasedRLEnv | DirectRLEnv, success: bool | torch.T
         env.termination_manager.compute()
     elif hasattr(env, "_get_dones"):
         env.cfg.return_success_status = bool(mask.all().item())
+
+
+def _failed_video_dir(args) -> str | None:
+    """Where the failed attempts are filmed: --failed_video_dir, else a default next to the recorded dataset
+    (never inside it, so the videos are not uploaded or trained on); None with --no_failed_videos or when
+    nothing is recorded."""
+    if args.no_failed_videos:
+        return None
+    if args.failed_video_dir:
+        return args.failed_video_dir
+    if not args.record:
+        return None
+    if args.use_lerobot_recorder and args.lerobot_dataset_repo_id:
+        home = os.environ.get("HF_LEROBOT_HOME") or os.path.join(
+            os.environ.get("HF_HOME", os.path.expanduser("~/.cache/huggingface")), "lerobot"
+        )
+        return os.path.join(home, f"{args.lerobot_dataset_repo_id}.exp", "failed_videos")
+    return os.path.splitext(args.dataset_file)[0] + ".failed_videos"
 
 
 def _configure_env_cfg(env_cfg, args_cli, is_direct_env, output_dir, output_file_name):
@@ -379,6 +409,15 @@ def main():
 
         attempt_video = RolloutVideoRecorder(args_cli.attempt_video_dir, args_cli.attempt_video_max)
 
+    failed_video = None
+    failed_video_dir = _failed_video_dir(args_cli)
+    if failed_video_dir:
+        from simulator.utils.rollout_video import RolloutVideoRecorder
+
+        # Every attempt is filmed; the videos of the attempts that succeeded are deleted at the end of the round.
+        failed_video = RolloutVideoRecorder(failed_video_dir, max_episodes=10**9, keep=("failed",))
+        print(f"[INFO] Failed attempts are filmed into {failed_video_dir} (--no_failed_videos to turn off).")
+
     if hasattr(env, "initialize"):
         env.initialize()
 
@@ -426,9 +465,12 @@ def main():
                 if sm.is_episode_done:
                     if attempt_log is not None:
                         attempt_log.end(env, sm, next_episode_idx)
-                    if attempt_video is not None:
+                    if attempt_video is not None or failed_video is not None:
                         ok = sm.success_mask(env).bool().tolist()
-                        attempt_video.end_round({e: "succeeded" if ok[e] else "failed" for e in range(env.num_envs)})
+                        statuses = {e: "succeeded" if ok[e] else "failed" for e in range(env.num_envs)}
+                        for recorder in (attempt_video, failed_video):
+                            if recorder is not None:
+                                recorder.end_round(statuses)
                     (
                         next_episode_idx,
                         current_recorded_demo_count,
@@ -462,9 +504,10 @@ def main():
                         start_record_state = True
                         if attempt_log is not None:
                             attempt_log.begin(env)
-                        if attempt_video is not None:
-                            # file names count attempts from 1, like the [Data Usage] lines
-                            attempt_video.start_round(next_episode_idx, env.num_envs)
+                        # file names count attempts from 1, like the [Data Usage] lines
+                        for recorder in (attempt_video, failed_video):
+                            if recorder is not None:
+                                recorder.start_round(next_episode_idx, env.num_envs)
 
                     sm.pre_step(env)
                     actions = sm.get_action(env)
@@ -472,8 +515,10 @@ def main():
                     sm.advance()
                     if attempt_log is not None:
                         attempt_log.step(env)
-                    if attempt_video is not None and isinstance(step_obs, dict):
-                        attempt_video.add(step_obs.get("policy", {}), [False] * env.num_envs)
+                    if isinstance(step_obs, dict):
+                        for recorder in (attempt_video, failed_video):
+                            if recorder is not None:
+                                recorder.add(step_obs.get("policy", {}), [False] * env.num_envs)
 
                     if fall_check_object_names and _any_object_fell(
                         env, fall_check_object_names, _FALL_THRESHOLD_Z
