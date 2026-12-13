@@ -86,8 +86,12 @@ fi
 
 step "Vulkan"
 # Captured first: `vulkaninfo | grep -q` gets SIGPIPE under pipefail and looks like a failure.
-vkinfo="$(vulkaninfo 2>/dev/null)"
-grep -q "deviceName.*NVIDIA" <<<"${vkinfo}" || die "Vulkan does not see the NVIDIA GPU (Isaac Sim cannot render)"
+# Without DISPLAY / WAYLAND_DISPLAY: with a display set (e.g. a Brev desktop session), vulkaninfo also
+# queries that display's window surfaces and stops before listing the GPU when it cannot open it.
+# Recording and evaluation run headless and never use the display.
+vkinfo="$(env -u DISPLAY -u WAYLAND_DISPLAY vulkaninfo 2>/dev/null)"
+# By vendor ID (0x10de = NVIDIA): data-centre GPUs name themselves without "NVIDIA" (e.g. "Tesla T4").
+grep -qE "vendorID *= *0x10de" <<<"${vkinfo}" || die "Vulkan does not see the NVIDIA GPU (Isaac Sim cannot render)"
 grep -q VK_KHR_ray_tracing_pipeline <<<"${vkinfo}" || die "the GPU has no ray tracing (Isaac Sim needs an RTX GPU)"
 echo "Vulkan OK (NVIDIA device, ray tracing available)"
 command -v uv >/dev/null || die "uv is missing"
