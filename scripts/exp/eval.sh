@@ -10,17 +10,26 @@
 #   --rounds N        evaluation episodes (default EVAL_ROUNDS of the task)
 #   --seed N          evaluation seed (default EVAL_SEED of the task; keep it fixed to compare checkpoints)
 #   --num_envs N      parallel environments (default 1)
-#   --videos N        save MP4s (front | wrist) of the first N episodes to <out>/videos (default 6, 0 = none)
-#   --reuse DIR       skip the rollout and redo the compare / W&B steps of an earlier eval output folder
+#   --videos N        save MP4s (front | wrist) of the first N episodes to <out>/videos (default: every
+#                     episode, about 2 MB each; only a few go to W&B), 0 = none
+#   --stress          also run the stress test: the fixed starts in STRESS_STARTS, beyond the recording
+#                     range (only for the best 1-2 candidates of a round; see docs/TODO_eval.md)
+#   --stress-starts F use the start list F instead of STRESS_STARTS (e.g. a few of its lines, to try the code)
+#   --stress-only     run only the stress test (the official rollout of an earlier --reuse folder is kept)
+#   --no-wandb        write the results locally only (for trying the evaluation code; also allows
+#                     uncommitted code, since nothing is published)
+#   --reuse DIR       skip the rollout(s) and redo the compare / report / W&B steps of an earlier eval output folder
 #   -- <args>         passed to scripts/rollout.py unchanged
 #
 # The rollout uses EVAL_FILE unchanged (course evaluation). The compare step uses the filled-in specs in
-# SPEC_DIR and the store of the exact dataset version the run was trained on. Results go to
+# SPEC_DIR and the store of the exact dataset version the run was trained on. Every episode gets metrics
+# (stage reached, final distance, failure reason, time to success) in rollout.jsonl; report.txt and
+# figures/ summarize them in three columns: inside coverage, beyond coverage, stress test. Results go to
 # outputs/eval/JOB/<label>/ and to the run's W&B summary under eval/<label>/.
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 
-TASK="" RUN="" CKPT=last ROUNDS="" SEED="" NUM_ENVS=1 VIDEOS=6 REUSE="" EXTRA=()
+TASK="" RUN="" CKPT=last ROUNDS="" SEED="" NUM_ENVS=1 VIDEOS="" REUSE="" STRESS=0 STRESS_FILE="" OFFICIAL=1 WANDB=1 EXTRA=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --task) TASK="$2"; shift 2 ;;
@@ -31,18 +40,32 @@ while [ $# -gt 0 ]; do
         --num_envs) NUM_ENVS="$2"; shift 2 ;;
         --videos) VIDEOS="$2"; shift 2 ;;
         --reuse) REUSE="$2"; shift 2 ;;
+        --stress) STRESS=1; shift ;;
+        --stress-only) STRESS=1; OFFICIAL=0; shift ;;
+        --stress-starts) STRESS=1; STRESS_FILE="$2"; shift 2 ;;
+        --no-wandb) WANDB=0; shift ;;
         --) shift; EXTRA=("$@"); break ;;
-        -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
         *) die "unknown option $1 (see --help)" ;;
     esac
 done
 load_task "${TASK}"
 require_hf
-require_wandb
 [ -n "${RUN}" ] || die "--run <job name> is required"
-# The results go into W&B with the commit that produced them: no uncommitted or unpushed code.
-require_clean_git
-require_pushed
+if [ "${WANDB}" = 1 ]; then
+    require_wandb
+    # The results go into W&B with the commit that produced them: no uncommitted or unpushed code.
+    require_clean_git
+    require_pushed
+else
+    warn "--no-wandb: results stay in outputs/eval only"
+fi
+if [ "${STRESS}" = 1 ]; then
+    STRESS_FILE="${STRESS_FILE:-${STRESS_STARTS:-}}"
+    [ -n "${STRESS_FILE}" ] && [ -f "${STRESS_FILE}" ] \
+        || die "--stress needs STRESS_STARTS in exp/tasks/${TASK}.env pointing to a start list (scripts/exp/make_stress_starts.py)"
+fi
+[ "${OFFICIAL}" = 1 ] || [ -n "${REUSE}" ] || die "--stress-only needs --reuse <an earlier eval folder> for the official results"
 ROUNDS="${ROUNDS:-${EVAL_ROUNDS}}"
 SEED="${SEED:-${EVAL_SEED}}"
 
@@ -58,31 +81,47 @@ fi
 POLICY_TYPE="$(exp_tool policy-type --checkpoint "${CK}")"
 DATA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dataset_version"])' "${MANIFEST}")"
 LABEL="${CKPT}_seed${SEED}_n${ROUNDS}"
-if [ -n "${REUSE}" ]; then
-    OUT="$(cd "${REUSE}" && pwd)"
-    [ -f "${OUT}/rollout.out" ] || die "${REUSE} has no rollout.out"
-    info "reusing the rollout in ${OUT}"
-else
-OUT="${EXP_ROOT}/outputs/eval/${RUN}/${LABEL}_$(utc_stamp)"
-mkdir -p "${OUT}"
-
 # Headless rollout: no real-time limit unless the caller sets one (the simulation is the same).
 STEP_HZ=()
 [[ " ${EXTRA[*]+"${EXTRA[*]}"} " == *" --step_hz"* ]] || STEP_HZ=(--step_hz 1000)
-info "rollout ${RUN} (${POLICY_TYPE}, data ${DATA}) on ${EVAL_FILE}, seed ${SEED}, ${ROUNDS} episodes"
-(
-    activate_sim
-    set +e
-    python scripts/rollout.py --task="${EVAL_FILE}" --policy_type="lerobot-${POLICY_TYPE}" \
-        --policy_checkpoint_path="${CK}" --device=cuda --enable_cameras --headless \
-        --eval_rounds="${ROUNDS}" --seed="${SEED}" --num_envs="${NUM_ENVS}" \
-        --video_dir="${OUT}/videos" --video_episodes="${VIDEOS}" \
-        "${STEP_HZ[@]+"${STEP_HZ[@]}"}" "${EXTRA[@]+"${EXTRA[@]}"}" 2>&1 | tee "${OUT}/rollout.out"
-) || true  # Isaac Sim often segfaults (139) on exit after a complete rollout; the log below is the check
+
+# run_rollout <dir> <episodes> [rollout.py args]: one rollout into <dir> (rollout.out, rollout.jsonl, videos/).
+run_rollout() {
+    local dir="$1" n="$2" log
+    shift 2
+    mkdir -p "${dir}"
+    (
+        activate_sim
+        set +e
+        python scripts/rollout.py --task="${EVAL_FILE}" --policy_type="lerobot-${POLICY_TYPE}" \
+            --policy_checkpoint_path="${CK}" --device=cuda --enable_cameras --headless \
+            --eval_rounds="${n}" --seed="${SEED}" --num_envs="${NUM_ENVS}" \
+            --video_dir="${dir}/videos" --video_episodes="${VIDEOS:-${n}}" \
+            "$@" "${STEP_HZ[@]+"${STEP_HZ[@]}"}" "${EXTRA[@]+"${EXTRA[@]}"}" 2>&1 | tee "${dir}/rollout.out"
+    ) || true  # Isaac Sim often segfaults (139) on exit after a complete rollout; the log below is the check
+    log="$(grep -ao 'per-episode log: [^ ;]*' "${dir}/rollout.out" | head -1 | awk '{print $3}')"
+    [ -n "${log}" ] && [ -f "${log}" ] || die "rollout wrote no log (see ${dir}/rollout.out)"
+    cp "${log}" "${dir}/rollout.jsonl"
+}
+
+if [ -n "${REUSE}" ]; then
+    OUT="$(cd "${REUSE}" && pwd)"
+    [ -f "${OUT}/rollout.jsonl" ] || die "${REUSE} has no rollout.jsonl"
+    info "reusing the rollout(s) in ${OUT}"
+else
+    OUT="${EXP_ROOT}/outputs/eval/${RUN}/${LABEL}_$(utc_stamp)"
 fi
-LOG="$(grep -ao 'per-episode log: [^ ;]*' "${OUT}/rollout.out" | head -1 | awk '{print $3}')"
-[ -n "${LOG}" ] && [ -f "${LOG}" ] || die "rollout wrote no log (see ${OUT}/rollout.out)"
-cp "${LOG}" "${OUT}/rollout.jsonl"
+if [ -z "${REUSE}" ] && [ "${OFFICIAL}" = 1 ]; then
+    info "rollout ${RUN} (${POLICY_TYPE}, data ${DATA}) on ${EVAL_FILE}, seed ${SEED}, ${ROUNDS} episodes"
+    run_rollout "${OUT}" "${ROUNDS}"
+fi
+if [ "${STRESS}" = 1 ] && { [ -z "${REUSE}" ] || [ "${OFFICIAL}" = 0 ]; }; then
+    N_STRESS="$(grep -c . "${STRESS_FILE}")"
+    info "stress test ${RUN}: ${N_STRESS} fixed starts from ${STRESS_FILE}"
+    run_rollout "${OUT}/stress" "${N_STRESS}" --starts="${STRESS_FILE}"
+fi
+STRESS_LOG=""
+[ -f "${OUT}/stress/rollout.jsonl" ] && STRESS_LOG="${OUT}/stress/rollout.jsonl"
 
 # Compare with the coverage of the dataset version the run was trained on.
 COMPARE_JSON=""
@@ -109,7 +148,18 @@ else
     warn "no filled-in specs in ${SPEC_DIR}: skipping compare (see docs/data_verification.md)"
 fi
 
+# Report: inside / beyond coverage of the official run, and the stress test.
+exp_tool eval-report --rollout-log "${OUT}/rollout.jsonl" --out "${OUT}" --title "${RUN} ${LABEL}" \
+    ${COMPARE_JSON:+--compare-json "${COMPARE_JSON}"} ${STRESS_LOG:+--stress-log "${STRESS_LOG}"} \
+    || warn "eval-report failed (see above); the rollout logs are kept"
+
+if [ "${WANDB}" = 0 ]; then
+    info "results in ${OUT} (not logged to W&B: --no-wandb)"
+    exit 0
+fi
 exp_tool wandb-eval --manifest "${MANIFEST}" --rollout-log "${OUT}/rollout.jsonl" --git-commit "$(git_commit)" \
     --entity "${WANDB_ENTITY}" --project "${WANDB_PROJECT}" --label "${LABEL}" \
-    ${COMPARE_JSON:+--compare-json "${COMPARE_JSON}"} ${FIG_DIR:+--figures-dir "${FIG_DIR}"} | tee "${OUT}/summary.json"
+    ${COMPARE_JSON:+--compare-json "${COMPARE_JSON}"} ${FIG_DIR:+--figures-dir "${FIG_DIR}"} \
+    --videos-dir "${OUT}/videos" --report-json "${OUT}/report.json" --report-figures-dir "${OUT}/figures" \
+    ${STRESS_LOG:+--stress-log "${STRESS_LOG}" --stress-videos-dir "${OUT}/stress/videos"} | tee "${OUT}/summary.json"
 info "results in ${OUT}"

@@ -24,6 +24,7 @@ if multiprocessing.get_start_method() != "spawn":
     multiprocessing.set_start_method("spawn", force=True)
 
 import argparse
+import json
 import os
 import signal
 import time
@@ -36,6 +37,33 @@ parser.add_argument("--task", type=str, required=True, help="Name of the task.")
 parser.add_argument("--seed", type=int, default=None, help="Seed for the environment.")
 parser.add_argument("--record", action="store_true", help="Whether to enable record function.")
 parser.add_argument("--step_hz", type=int, default=60, help="Environment stepping rate in Hz.")
+parser.add_argument(
+    "--attempt_log",
+    type=str,
+    default=None,
+    help="Optional JSONL file: every attempt (saved or not) with its success, start and final object positions "
+    "and the highest z each object reached. For finding where the state machine fails; changes nothing recorded.",
+)
+parser.add_argument(
+    "--attempt_video_dir",
+    type=str,
+    default=None,
+    help="Optional folder: MP4s (front | wrist, half size, 30 fps) of the first --attempt_video_max attempts, "
+    "saved or not, named attempt_<n>_<succeeded|failed>.mp4. For finding where the state machine fails.",
+)
+parser.add_argument("--attempt_video_max", type=int, default=16, help="Attempts filmed for --attempt_video_dir.")
+parser.add_argument(
+    "--failed_video_dir",
+    type=str,
+    default=None,
+    help="Folder for MP4s (front | wrist, half size, 30 fps) of every FAILED attempt, named "
+    "episode_<n>_failed.mp4 (n counts attempts from 1, like the [Data Usage] lines). Failed attempts are never "
+    "saved to the dataset; these videos show why they failed. On by default when recording: "
+    "<dataset>.exp/failed_videos next to a LeRobot dataset, <dataset file>.failed_videos otherwise.",
+)
+parser.add_argument(
+    "--no_failed_videos", action="store_true", help="Do not film the failed attempts (see --failed_video_dir)."
+)
 parser.add_argument(
     "--dataset_file", type=str, default="./datasets/dataset.hdf5", help="File path to export recorded demos."
 )
@@ -123,6 +151,24 @@ def auto_terminate(env: ManagerBasedRLEnv | DirectRLEnv, success: bool | torch.T
         env.cfg.return_success_status = bool(mask.all().item())
 
 
+def _failed_video_dir(args) -> str | None:
+    """Where the failed attempts are filmed: --failed_video_dir, else a default next to the recorded dataset
+    (never inside it, so the videos are not uploaded or trained on); None with --no_failed_videos or when
+    nothing is recorded."""
+    if args.no_failed_videos:
+        return None
+    if args.failed_video_dir:
+        return args.failed_video_dir
+    if not args.record:
+        return None
+    if args.use_lerobot_recorder and args.lerobot_dataset_repo_id:
+        home = os.environ.get("HF_LEROBOT_HOME") or os.path.join(
+            os.environ.get("HF_HOME", os.path.expanduser("~/.cache/huggingface")), "lerobot"
+        )
+        return os.path.join(home, f"{args.lerobot_dataset_repo_id}.exp", "failed_videos")
+    return os.path.splitext(args.dataset_file)[0] + ".failed_videos"
+
+
 def _configure_env_cfg(env_cfg, args_cli, is_direct_env, output_dir, output_file_name):
     """Configure termination and recorder settings on env_cfg."""
     if is_direct_env:
@@ -198,6 +244,51 @@ def _any_object_fell(env, object_names, z_threshold: float) -> bool:
         if torch.any(obj.data.root_pos_w[:, 2] < z_threshold).item():
             return True
     return False
+
+
+def _object_positions(env, names) -> dict:
+    """Env-local root positions of ``names``: {name: (num_envs, 3) tensor}."""
+    return {n: (env.scene[n].data.root_pos_w - env.scene.env_origins).clone() for n in names}
+
+
+class AttemptLog:
+    """One JSON line per attempt and env (see --attempt_log)."""
+
+    def __init__(self, path: str, names):
+        self.path = path
+        self.names = tuple(names)
+        self.start = None
+        self.max_z = None
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+
+    def begin(self, env) -> None:
+        self.start = _object_positions(env, self.names)
+        self.max_z = {n: p[:, 2].clone() for n, p in self.start.items()}
+
+    def step(self, env) -> None:
+        if self.max_z is None:
+            return
+        for n, p in _object_positions(env, self.names).items():
+            self.max_z[n] = torch.maximum(self.max_z[n], p[:, 2])
+
+    def end(self, env, sm, first_episode: int) -> None:
+        if self.start is None:
+            return
+        final = _object_positions(env, self.names)
+        try:
+            success = sm.success_mask(env).bool().tolist()
+        except Exception:
+            success = [None] * env.num_envs
+        with open(self.path, "a") as f:
+            for e in range(env.num_envs):
+                rec = {"attempt": first_episode + e, "env": e, "success": success[e]}
+                for n in self.names:
+                    rec[n] = {"start": [round(v, 4) for v in self.start[n][e].tolist()],
+                              "final": [round(v, 4) for v in final[n][e].tolist()],
+                              "max_lift": round(float(self.max_z[n][e] - self.start[n][e, 2]), 4)}
+                f.write(json.dumps(rec) + "\n")
+        self.start = None
+        self.max_z = None
 
 
 def _on_episode_done(
@@ -311,6 +402,21 @@ def main():
         success_log = SuccessLog(args_cli.success_log, success_term, getattr(env_cfg, "tracked_object_names", []))
 
     rate_limiter = RateLimiter(args_cli.step_hz)
+    attempt_log = None
+    attempt_video = None
+    if args_cli.attempt_video_dir:
+        from simulator.utils.rollout_video import RolloutVideoRecorder
+
+        attempt_video = RolloutVideoRecorder(args_cli.attempt_video_dir, args_cli.attempt_video_max)
+
+    failed_video = None
+    failed_video_dir = _failed_video_dir(args_cli)
+    if failed_video_dir:
+        from simulator.utils.rollout_video import RolloutVideoRecorder
+
+        # Every attempt is filmed; the videos of the attempts that succeeded are deleted at the end of the round.
+        failed_video = RolloutVideoRecorder(failed_video_dir, max_episodes=10**9, keep=("failed",))
+        print(f"[INFO] Failed attempts are filmed into {failed_video_dir} (--no_failed_videos to turn off).")
 
     if hasattr(env, "initialize"):
         env.initialize()
@@ -322,6 +428,10 @@ def main():
     sm.reset()
 
     fall_check_object_names = tuple(getattr(sm, "task_object_names", ()))
+    if args_cli.attempt_log:
+        # Fixed objects too (e.g. a plate the arm can push), when the scene has them.
+        fixed = tuple(n for n in ("plate", "storage_box") if n in env.scene.keys())
+        attempt_log = AttemptLog(args_cli.attempt_log, fall_check_object_names + fixed)
 
     resume_recorded_demo_count = 0
     if args_cli.record and args_cli.resume:
@@ -353,6 +463,14 @@ def main():
         while simulation_app.is_running() and not simulation_app.is_exiting() and not interrupted:
             with torch.inference_mode():
                 if sm.is_episode_done:
+                    if attempt_log is not None:
+                        attempt_log.end(env, sm, next_episode_idx)
+                    if attempt_video is not None or failed_video is not None:
+                        ok = sm.success_mask(env).bool().tolist()
+                        statuses = {e: "succeeded" if ok[e] else "failed" for e in range(env.num_envs)}
+                        for recorder in (attempt_video, failed_video):
+                            if recorder is not None:
+                                recorder.end_round(statuses)
                     (
                         next_episode_idx,
                         current_recorded_demo_count,
@@ -384,11 +502,23 @@ def main():
                         if args_cli.record:
                             print("Start Recording!!!")
                         start_record_state = True
+                        if attempt_log is not None:
+                            attempt_log.begin(env)
+                        # file names count attempts from 1, like the [Data Usage] lines
+                        for recorder in (attempt_video, failed_video):
+                            if recorder is not None:
+                                recorder.start_round(next_episode_idx, env.num_envs)
 
                     sm.pre_step(env)
                     actions = sm.get_action(env)
-                    env.step(actions)
+                    step_obs = env.step(actions)[0]
                     sm.advance()
+                    if attempt_log is not None:
+                        attempt_log.step(env)
+                    if isinstance(step_obs, dict):
+                        for recorder in (attempt_video, failed_video):
+                            if recorder is not None:
+                                recorder.add(step_obs.get("policy", {}), [False] * env.num_envs)
 
                     if fall_check_object_names and _any_object_fell(
                         env, fall_check_object_names, _FALL_THRESHOLD_Z

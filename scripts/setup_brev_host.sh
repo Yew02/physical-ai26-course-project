@@ -188,7 +188,7 @@ done
 if [ -z "${ICD}" ]; then
     echo "no nvidia_icd.json found" >&2; FAILED=1
 else
-    VK_ICD_FILENAMES="${ICD}" vulkaninfo --summary 2>&1 | grep -E "deviceName|ERROR" | head -3 || true
+    env -u DISPLAY -u WAYLAND_DISPLAY VK_ICD_FILENAMES="${ICD}" vulkaninfo --summary 2>&1 | grep -E "deviceName|ERROR" | head -3 || true
 fi
 echo
 if [ "${FAILED}" = 0 ]; then

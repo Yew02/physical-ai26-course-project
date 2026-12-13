@@ -384,10 +384,14 @@ def test_rollout_log_writer_and_reader_agree() -> None:
 def test_rollout_writes_log_after_each_reset() -> None:
     source = (ROOT / "scripts" / "rollout.py").read_text()
     assert 'os.path.join("outputs", "rollout", f"{time.strftime(' in source, "every rollout writes outputs/rollout/<timestamp>.jsonl"
-    reset = source.index("obs_dict, _ = env.reset()\n        needs_reset = True")
+    reset = source.index("if needs_reset:")
+    starts = source.index("apply_starts(env, starts[episodes_done", reset)
     capture = source.index("round_factors = start_factors(env.scene")
     step = source.index("env.step(actions)")
-    assert reset < capture < step, "initial positions, lighting and colors must be read after the round's reset and before stepping"
+    assert reset < starts < capture < step, (
+        "initial positions, lighting and colors must be read after the round's reset (and its fixed starts, if any)"
+        " and before stepping"
+    )
 
 
 def _list_attr(path: Path, name: str) -> list[str]:
@@ -452,8 +456,11 @@ def test_task_text_refers_to_objects_by_name_or_color(task_file: str) -> None:
         assert set(forms) == {"name", "color"}, name
         assert forms["color"].endswith(" object") and not kinds & set(forms["color"].split()), (name, forms["color"])
         assert kinds & set(forms["name"].split()), (name, forms["name"])
-    expected = {"name": 0.5, "color": 0.5} if task_file.startswith("eval/") else {"name": 0.99, "color": 0.01}
-    assert weights == expected
+    if task_file.startswith("eval/"):
+        assert weights == {"name": 0.5, "color": 0.5}
+    else:  # a collection setting each group chooses (the course default is 0.99 / 0.01)
+        assert set(weights) == {"name", "color"} and all(0 <= w <= 1 for w in weights.values())
+        assert abs(sum(weights.values()) - 1) < 1e-9
     assert "object_color_palettes" not in path.read_text(), "S-PROP never recolors the objects"
     assert _list_attr(path, "recorded_light_names") == ["rect_light"]
     source = path.read_text()

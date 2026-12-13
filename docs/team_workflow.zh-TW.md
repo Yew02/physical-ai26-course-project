@@ -150,6 +150,7 @@ scripts/exp/record.sh --task cutlery_arrangement --method teleop --num 20 --note
 
 如果要改錄製設定（物件位置範圍、光照範圍、state machine 常數），順序是：修改 → **commit** → 錄製。
 dataset card 會自動附上這個任務的錄製設定和課程原始 repo 的差異，不用靠人記得改了什麼。
+card 也會顯示這次錄製的覆蓋圖（`coverage/*.png`，由 `inspect.sh` 產生）；用 state machine 錄製時，還會顯示嘗試了幾次、存下幾次。失敗的嘗試不會進 dataset，但每一次嘗試都記錄在 `meta/attempt_log.jsonl`。每次失敗的嘗試也會錄成影片（front | wrist），存在錄製那台機器的 `datasets/<repo id>.exp/failed_videos/episode_<n>_failed.mp4`，在 dataset 之外，不會上傳；`<n>` 對應 log 裡 `[Data Usage]` 的編號。不想錄影就在 `record.sh` 加 `--no-failed-videos`。
 
 teleop 時，如果按下 **N** 的當下任務的成功條件不成立，終端機會顯示警告；這類 episode 在發佈時會被剔除。
 
@@ -199,6 +200,37 @@ scripts/exp/eval.sh --task cutlery_arrangement --run <run 名稱>
 使用的是 `SPEC_DIR`（`my_specs/<task>/`，有 commit 進 git）裡填好的 spec。
 結果存在 `outputs/eval/<run>/...`，同時寫進 W&B run 的 summary：`eval/<label>/success_rate`，
 以及每個 spec 在 dataset 涵蓋範圍內、外的成功率；coverage 圖也會以圖片形式附上。
+
+每個 episode 另外會在 `rollout.jsonl` 記錄指標（從模擬器讀取，模型看不到）：到達階段（0 沒抬起任何物體、
+1 抬起一個、2 放好一個、3 放好一個並抬起另一個、4 兩個都放好）、每個物體最後離目標方格的距離、失敗原因
+（wrong_side 放錯邊、never_grasped 沒夾到、dropped 掉落、imprecise 不夠準、timeout 超時；門檻在
+`packages/simulator/src/simulator/utils/eval_metrics.py`），以及成功花的時間。
+`outputs/eval/<run>/<label>/report.txt` 把它們整理成三欄（覆蓋內、覆蓋外、壓力測試），並附上
+`figures/stage_funnel.png` 和 `figures/end_positions.png`。每個 episode 都會錄影（`videos/`，每支約 2 MB），
+W&B 只上傳每種失敗原因各一支，加上 1～2 支成功的。
+
+```bash
+# 每輪最好的 1～2 個候選模型：加跑壓力測試（30 個錄製範圍外的固定起點）
+scripts/exp/eval.sh --task cutlery_arrangement --run <run 名稱> --stress
+# 試跑評估程式：結果只留在本機，允許未 commit 的程式碼
+scripts/exp/eval.sh --task cutlery_arrangement --run <run 名稱> --rounds 4 --no-wandb
+```
+
+壓力測試的起點在 `exp/stress/cutlery_arrangement.jsonl`（由 `scripts/exp/make_stress_starts.py` 產生）。
+**壓力測試範圍永遠不錄資料進去**，否則就量不到模型的泛化能力。
+
+### 怎麼解讀評估結果
+
+| 現象 | 可能原因 | 下一步 |
+|---|---|---|
+| 覆蓋外差、覆蓋內好 | 資料覆蓋不足 | 補錄缺的格子（不可錄進壓力測試範圍） |
+| 覆蓋內也差，loss 還在降 | 訓練不足 | 練久一點 |
+| 覆蓋內差，大多 `never_grasped` | 抓取示範太少，或位置不準 | 多錄抓取資料；檢查影像 |
+| 覆蓋內差，大多 `dropped` | 夾爪動作沒學好 | 調 chunk size 或 temporal ensembling |
+| 第一個放好、第二個失敗（階段 2～3） | 長任務誤差累積 | 遙控錄製修正動作的示範 |
+| 大多 `imprecise`，差 2～3 cm | 不夠精準 | 目標附近多錄資料，或練久一點 |
+| 覆蓋內差，動作猶豫或抖動 | 模型把不同做法平均掉 | 考慮換模型（例如 Diffusion Policy） |
+| 壓力測試差、官方好 | 超出資料範圍的泛化弱 | 影像 augmentation 或換模型，不靠補資料 |
 
 ## 9. W&B
 

@@ -153,6 +153,20 @@ parser.add_argument(
     "--video_episodes", type=int, default=0, help="Number of episodes recorded to --video_dir (default 0)."
 )
 parser.add_argument(
+    "--starts",
+    type=str,
+    default=None,
+    help=(
+        "Optional: JSON Lines list of episode starts (object positions, lighting) set after each reset, one per"
+        " episode; --eval_rounds defaults to its length. Used by the stress test (see simulator.utils.eval_starts)."
+    ),
+)
+parser.add_argument(
+    "--no_metrics",
+    action="store_true",
+    help="Do not compute the per-episode metrics (stage, final distance, failure reason) of rollout.jsonl.",
+)
+parser.add_argument(
     "--debug_policy_shapes",
     action="store_true",
     help="Print observation and action tensor shapes around each local LeRobot inference call.",
@@ -203,6 +217,8 @@ import simulator.tasks  # noqa: F401
 from simulator.tasks.external import resolve_task
 from simulator import FRANKA_JOINT_NAMES
 from simulator.utils.rollout_log import RolloutLogWriter, asset_pose, file_sha256, start_factors
+from simulator.utils.eval_metrics import EvalMetricsTracker, TargetSquares, read_scene
+from simulator.utils.eval_starts import apply_starts, read_starts
 
 
 def setup_dual_viewports():
@@ -555,6 +571,7 @@ def open_rollout_log(env_cfg, task_id: str, env) -> RolloutLogWriter:
         "checkpoint": args_cli.policy_checkpoint_path,
         "num_envs": args_cli.num_envs,
         "episode_length_s": env_cfg.episode_length_s,
+        "starts": args_cli.starts,
         "robot_base": asset_pose(env.scene, "robot"),
         "fixed_objects": {name: asset_pose(env.scene, name) for name in getattr(env_cfg, "fixed_object_names", [])},
     }
@@ -574,11 +591,17 @@ def main():
     # Same action space and robot settings as data collection.
     env_cfg.use_joint_position_actions()
     env_cfg.seed = args_cli.seed
+    env_cfg.num_rerenders_on_reset = 5
     print(f"[rollout] seed = {env_cfg.seed}", flush=True)
     if args_cli.episode_length_s is not None:
         env_cfg.episode_length_s = args_cli.episode_length_s
     print(f"[rollout] episode_length_s = {env_cfg.episode_length_s}", flush=True)
 
+    starts = read_starts(args_cli.starts) if args_cli.starts else None
+    if starts is not None:
+        if args_cli.eval_rounds <= 0 or args_cli.eval_rounds > len(starts):
+            args_cli.eval_rounds = len(starts)
+        print(f"[rollout] {len(starts)} fixed starts from {args_cli.starts}; {args_cli.eval_rounds} episodes", flush=True)
     if args_cli.eval_rounds <= 0:
         if hasattr(env_cfg.terminations, "time_out"):
             env_cfg.terminations.time_out = None
@@ -607,6 +630,8 @@ def main():
     with torch.inference_mode():
         obs_dict, _ = env.reset()
         rollout_log = open_rollout_log(env_cfg, task_id, env)
+        if starts is not None:
+            obs_dict = apply_starts(env, starts[: env.num_envs], list(range(min(env.num_envs, len(starts)))))
     print("[rollout] env.reset() returned", flush=True)
 
     def instructions():
@@ -654,6 +679,11 @@ def main():
         from simulator.utils.rollout_video import RolloutVideoRecorder
 
         video = RolloutVideoRecorder(args_cli.video_dir, args_cli.video_episodes)
+    # Per-episode metrics: read-only, from the simulator's true state; the policy never sees them.
+    targets = None if args_cli.no_metrics else TargetSquares.from_env_cfg(env_cfg)
+    metrics = EvalMetricsTracker(targets, env.step_dt) if targets is not None else None
+    if metrics is None:
+        print("[rollout] per-episode metrics off" + ("" if args_cli.no_metrics else " (the task has no target squares)"), flush=True)
     # The first round starts from the reset above, which already produced obs_dict.
     needs_reset = False
     while simulation_app.is_running():
@@ -673,6 +703,8 @@ def main():
         if needs_reset:
             with torch.inference_mode():
                 obs_dict, _ = env.reset()
+                if starts is not None:
+                    obs_dict = apply_starts(env, starts[episodes_done : episodes_done + batch], list(range(batch)))
         needs_reset = True
         # Initial positions and lighting of this round's episodes, right after the reset randomized them.
         with torch.inference_mode():
@@ -684,6 +716,8 @@ def main():
         success_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
         if video is not None:
             video.start_round(episodes_done, batch)
+        if metrics is not None:
+            metrics.start_round(num_envs)
 
         while simulation_app.is_running():
             with torch.inference_mode():
@@ -697,6 +731,9 @@ def main():
                 if video is not None:
                     video.add(policy_obs_dict, done_mask)
                 actions = policy.get_action(policy_obs_dict).to(env.device)
+                if metrics is not None:
+                    # Read before the step: an env that ends in this step is reset inside it.
+                    metrics.update(*read_scene(env, metrics.objects, targets.reference), (~done_mask).cpu().numpy())
                 obs_dict, _, reset_terminated, reset_time_outs, _ = env.step(actions)
 
                 newly_done = (reset_terminated | reset_time_outs) & ~done_mask
@@ -711,7 +748,8 @@ def main():
         for e in range(batch):
             status = "succeeded" if success_mask[e] else "failed" if done_mask[e] else "aborted"
             instruction = language_instruction[e] if isinstance(language_instruction, list) else language_instruction
-            rollout_log.write_episode(episodes_done + e, status, round_factors[e], instruction)
+            episode_metrics = metrics.result(e, status) if metrics is not None else None
+            rollout_log.write_episode(episodes_done + e, status, round_factors[e], instruction, episode_metrics)
         rollout_log.flush()
         if video is not None:
             video.end_round({
