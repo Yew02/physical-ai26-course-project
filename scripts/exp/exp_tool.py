@@ -12,6 +12,7 @@ Subcommands (called by the shell scripts; see docs/team_workflow.md):
   repo-sha          print the commit sha of a repo revision
   wandb-annotate    add tags and exp.* config to the W&B run of a finished training
   wandb-eval        log a rollout (and its compare result) to the W&B run of the checkpoint
+  eval-report       report.txt, report.json and figures of an evaluation (official and stress test)
   rollout-summary   success counts of a rollout log
   policy-type       policy type of a checkpoint (config.json)
 
@@ -466,15 +467,24 @@ def _flatten(prefix: str, value, out: dict) -> None:
         out[prefix] = value
 
 
+EPISODE_METRIC_KEYS = ("stage", "failure_reason", "time_to_success_s", "final_distance_cm")
+
+
 def episode_rows(log_path: Path) -> tuple[list[str], list[list]]:
-    """One row per episode of a rollout log: index, status, instruction and every starting factor."""
+    """One row per episode of a rollout log: index, status, instruction, its metrics (stage, failure
+    reason, time to success, final distances) and every starting factor."""
     eps = [r for r in read_jsonl(log_path) if r.get("type") == "episode"]
     flat = []
     for r in eps:
         f: dict = {}
+        metrics = r.get("metrics") or {}
+        _flatten("", {k: metrics[k] for k in EPISODE_METRIC_KEYS if k in metrics}, f)
         _flatten("", r.get("factors", {}), f)
         flat.append(f)
-    factor_cols = sorted({k for f in flat for k in f})
+    metric_cols = [k for k in sorted({k for f in flat for k in f}) if k.startswith(EPISODE_METRIC_KEYS)]
+    metric_cols.sort(key=lambda k: next(i for i, m in enumerate(EPISODE_METRIC_KEYS) if k.startswith(m)))
+    factor_cols = sorted({k for f in flat for k in f} - set(metric_cols))
+    factor_cols = metric_cols + factor_cols
     cols = ["episode", "status", "instruction"] + factor_cols
     rows = [[r.get("episode"), r.get("status"), r.get("instruction")] + [f.get(k) for k in factor_cols]
             for r, f in zip(eps, flat)]
@@ -497,6 +507,20 @@ def pick_videos(videos_dir: str | None, limit: int) -> list[Path]:
     return sorted(picked)
 
 
+def _eval_report_module():
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import eval_report
+
+    return eval_report
+
+
+def cmd_eval_report(a) -> None:
+    er = _eval_report_module()
+    er.write_report(Path(a.out), Path(a.rollout_log), Path(a.compare_json) if a.compare_json else None,
+                    Path(a.stress_log) if a.stress_log else None, title=a.title)
+    print((Path(a.out) / "report.txt").read_text(), end="")
+
+
 def cmd_wandb_eval(a) -> None:
     import wandb
 
@@ -515,6 +539,20 @@ def cmd_wandb_eval(a) -> None:
         numbers[f"eval/{label}/{spec}/in_dist_runs"] = n_in
         numbers[f"eval/{label}/{spec}/in_dist_success_rate"] = _rate(s_in, n_in)
         numbers[f"eval/{label}/{spec}/out_dist_success_rate"] = _rate(s_out, n_out)
+    report = json.loads(Path(a.report_json).read_text()) if a.report_json and Path(a.report_json).exists() else None
+    stress_counts = rollout_counts(Path(a.stress_log)) if a.stress_log else None
+    for name, col in ((report or {}).get("columns") or {}).items():
+        if col is None:
+            continue
+        key = name.replace(" ", "_").replace("(", "").replace(")", "")
+        numbers[f"eval/{label}/{key}/mean_stage"] = col.get("mean_stage")
+        for obj, d in (col.get("median_final_distance_cm") or {}).items():
+            numbers[f"eval/{label}/{key}/median_final_distance_cm/{obj}"] = d
+        for reason, count in (col.get("failure_reasons") or {}).items():
+            numbers[f"eval/{label}/{key}/failure/{reason}"] = count
+    if stress_counts is not None:
+        numbers[f"eval/{label}/stress_test/success_rate"] = stress_counts["success_rate"]
+        numbers[f"eval/{label}/stress_test/runs"] = stress_counts["runs"]
     numbers = {k: v for k, v in numbers.items() if v is not None}
     # Text: W&B shows it in the run's Overview (summary), not in charts.
     texts = {f"eval/{label}/git_commit": a.git_commit,  # the evaluating code; can differ from the training commit
@@ -528,13 +566,27 @@ def cmd_wandb_eval(a) -> None:
     # Everything goes through one log call, so each value is in the run's history and its panel shows it
     # (values only in the summary leave the workspace's chart panels empty).
     data: dict = dict(numbers)
-    data[f"eval/{label}/success_table"] = wandb.Table(columns=EVAL_TABLE_COLUMNS, data=eval_split_rows(counts, comp))
+    split_rows = eval_split_rows(counts, comp)
+    if stress_counts is not None:
+        split_rows.append(["stress_test", "all", stress_counts["runs"], stress_counts["successes"],
+                           stress_counts["success_rate"]])
+    data[f"eval/{label}/success_table"] = wandb.Table(columns=EVAL_TABLE_COLUMNS, data=split_rows)
     cols, rows = episode_rows(Path(a.rollout_log))
     data[f"eval/{label}/episodes"] = wandb.Table(columns=cols, data=rows)
-    for fig in sorted(glob.glob(str(Path(a.figures_dir) / "*.png")))[:12] if a.figures_dir else []:
-        data[f"eval/{label}/figures/{Path(fig).stem}"] = wandb.Image(fig)
-    for vid in pick_videos(a.videos_dir, a.max_videos):
-        data[f"eval/{label}/videos/{vid.stem}"] = wandb.Video(str(vid), format="mp4")
+    if a.stress_log:
+        cols, rows = episode_rows(Path(a.stress_log))
+        data[f"eval/{label}/stress_episodes"] = wandb.Table(columns=cols, data=rows)
+    for fig_dir in dict.fromkeys(str(Path(d).resolve()) for d in (a.figures_dir, a.report_figures_dir) if d):
+        for fig in sorted(glob.glob(str(Path(fig_dir) / "*.png")))[:12]:
+            data[f"eval/{label}/figures/{Path(fig).stem}"] = wandb.Image(fig)
+    # Videos: one per failure reason and 1-2 successes when the log has metrics, else failures and successes mixed.
+    er = _eval_report_module()
+    videos = [("", v) for v in (er.failure_videos(Path(a.rollout_log), a.videos_dir)
+                                or pick_videos(a.videos_dir, a.max_videos))]
+    if a.stress_log:
+        videos += [("stress_", v) for v in er.failure_videos(Path(a.stress_log), a.stress_videos_dir)]
+    for prefix, vid in videos:
+        data[f"eval/{label}/videos/{prefix}{vid.stem}"] = wandb.Video(str(vid), format="mp4")
     run.log(data)
     for k, v in texts.items():
         if v is not None:
@@ -542,6 +594,9 @@ def cmd_wandb_eval(a) -> None:
     run.save(str(a.rollout_log), base_path=str(Path(a.rollout_log).parent), policy="now")
     if comp is not None:
         run.save(str(a.compare_json), base_path=str(Path(a.compare_json).parent), policy="now")
+    for extra in (a.stress_log, a.report_json):
+        if extra and Path(extra).exists():
+            run.save(str(extra), base_path=str(Path(extra).parent), policy="now")
     run.finish()
     print(json.dumps({"label": label, **counts, **numbers, **{k: v for k, v in texts.items() if v is not None}},
                      indent=2))
@@ -612,6 +667,17 @@ def main() -> None:
     we.add_argument("--figures-dir")
     we.add_argument("--videos-dir")
     we.add_argument("--max-videos", type=int, default=6)
+    we.add_argument("--stress-log")
+    we.add_argument("--stress-videos-dir")
+    we.add_argument("--report-json")
+    we.add_argument("--report-figures-dir")
+
+    rep = sub.add_parser("eval-report")
+    rep.add_argument("--rollout-log", required=True)
+    rep.add_argument("--out", required=True)
+    rep.add_argument("--compare-json")
+    rep.add_argument("--stress-log")
+    rep.add_argument("--title", default="")
 
     rsum = sub.add_parser("rollout-summary")
     rsum.add_argument("--log", required=True)
@@ -638,6 +704,8 @@ def main() -> None:
         cmd_wandb_annotate(a)
     elif a.cmd == "wandb-eval":
         cmd_wandb_eval(a)
+    elif a.cmd == "eval-report":
+        cmd_eval_report(a)
     elif a.cmd == "rollout-summary":
         print(json.dumps(rollout_counts(Path(a.log)), indent=2))
     elif a.cmd == "policy-type":

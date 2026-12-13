@@ -6,7 +6,8 @@
   "robot_base": {"pos": [x, y, z], "rot": [w, x, y, z]}, "fixed_objects": {"<name>": {"pos": ..., "rot": ...}, ...}}``;
 * then one line per episode: ``{"type": "episode", "episode": 0, "status": "succeeded" | "failed" | "aborted",
   "factors": {"object_position": {"<name>": [x, y, z], ...}, "lighting": {"<light>": [intensity, color_temperature]}},
-  "instruction": "<the episode's task text>"}``.
+  "instruction": "<the episode's task text>", "metrics": {...}}``. ``metrics`` (stage reached, final
+  distance, failure reason, time to success) is described in ``eval_metrics.py``; the comparison ignores it.
 
 Positions are each object's root position right after the reset that starts the
 episode, relative to the env origin, metres: the same frame as the dataset's
@@ -57,10 +58,13 @@ class RolloutLogWriter:
         self._file = self.path.open("w")
         self._write({"type": "header", "version": ROLLOUT_LOG_VERSION, **header})
 
-    def write_episode(self, episode: int, status: str, factors: dict[str, dict], instruction: str | None = None) -> None:
+    def write_episode(self, episode: int, status: str, factors: dict[str, dict], instruction: str | None = None,
+                      metrics: dict | None = None) -> None:
         record = {"type": "episode", "episode": episode, "status": status, "factors": factors}
         if instruction is not None:
             record["instruction"] = instruction
+        if metrics:
+            record["metrics"] = metrics
         self._write(record)
 
     def flush(self) -> None:

@@ -36,13 +36,14 @@ load_task() {
     [ -n "${slug}" ] || die "missing --task <slug> (one of: $(_task_list))"
     [ -f "${f}" ] || die "no task registry entry ${f}; copy exp/tasks/_template.env (see docs/team_workflow.md)"
     # shellcheck disable=SC1090
+    STRESS_STARTS=""  # optional; not every task entry sets it
     source "${f}"
     grep -q 'TODO' <<<"$(grep -v '^\s*#' "${f}")" && die "${f} still contains TODO values"
     [ "${TASK_SLUG}" = "${slug}" ] || die "${f}: TASK_SLUG=${TASK_SLUG} does not match the file name"
     DATASET_REPO="${HF_ORG}/${DATASET_NAME}"
     CONTRIB_PREFIX="${HF_ORG}/${CONTRIB_NAME}"
     export TASK_SLUG TASK_ID EVAL_FILE EPISODE_LENGTH_S HAS_STATE_MACHINE COLLECTION_PATHS \
-        DATASET_REPO CONTRIB_PREFIX WANDB_PROJECT SPEC_DIR EVAL_SEED EVAL_ROUNDS
+        DATASET_REPO CONTRIB_PREFIX WANDB_PROJECT SPEC_DIR EVAL_SEED EVAL_ROUNDS STRESS_STARTS
 }
 
 require_hf() {

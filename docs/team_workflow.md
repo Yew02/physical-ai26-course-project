@@ -221,6 +221,38 @@ exact dataset version the run was trained on, using the filled-in specs in `SPEC
 run's summary: `eval/<label>/success_rate` and, per spec, the success rate inside and outside
 the dataset's coverage. The coverage figures are attached as images.
 
+Every episode also gets metrics in `rollout.jsonl` (read from the simulator, never shown to the
+policy): the stage reached (0 nothing lifted, 1 an object lifted, 2 one placed, 3 one placed and the
+other lifted, 4 both placed), each object's final distance from its target square, a failure reason
+(wrong_side, never_grasped, dropped, imprecise, timeout; thresholds in
+`packages/simulator/src/simulator/utils/eval_metrics.py`) and the time to success.
+`outputs/eval/<run>/<label>/report.txt` sums them up in three columns (inside coverage, beyond
+coverage, stress test), with `figures/stage_funnel.png` and `figures/end_positions.png`. Every episode
+is filmed (`videos/`, about 2 MB each); W&B gets one video per failure reason and 1–2 successes.
+
+```bash
+# The best 1-2 candidates of a round: add the stress test (30 fixed starts beyond the recording range)
+scripts/exp/eval.sh --task cutlery_arrangement --run <run name> --stress
+# Trying the evaluation code: results stay local, uncommitted code allowed
+scripts/exp/eval.sh --task cutlery_arrangement --run <run name> --rounds 4 --no-wandb
+```
+
+The stress-test starts are in `exp/stress/cutlery_arrangement.jsonl` (`scripts/exp/make_stress_starts.py`).
+**Never record data in the stress-test range**: it would no longer measure how the model generalizes.
+
+### Reading evaluation results
+
+| Symptom | Likely cause | Next step |
+|---|---|---|
+| Poor beyond coverage, good inside | Data coverage | Record the missing cells (never in the stress-test range) |
+| Poor inside coverage too, loss still falling | Undertrained | Train longer |
+| Poor inside coverage, mostly `never_grasped` | Too few grasp demonstrations, or imprecise positions | More grasp data; check the images |
+| Poor inside coverage, mostly `dropped` | Gripper actions not learned | Tune chunk size or temporal ensembling |
+| First object placed, second fails (stage 2-3) | Errors accumulate over the long task | Teleoperated recovery demonstrations |
+| Mostly `imprecise`, 2–3 cm off | Not precise enough | More data near the targets, or train longer |
+| Poor inside coverage, hesitating or jittery motion | The model averages different ways of doing the task | Consider another policy (e.g. Diffusion Policy) |
+| Poor stress test, good official | Weak generalization beyond the data | Image augmentation or another policy, not more data |
+
 ## 9. W&B
 
 - Entity `phy-ai-11`, one project per task (`WANDB_PROJECT` in the task registry).
