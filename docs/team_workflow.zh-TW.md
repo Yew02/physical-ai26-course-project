@@ -190,6 +190,10 @@ scripts/exp/train.sh --task cutlery_arrangement --data v2 --policy diffusion --s
 run 名稱格式：`<task>_<policy>_<vN>_s<seed>[_ft-<vM>]_<UTC 時間>`。checkpoint 會連同
 `exp_manifest.json`（dataset sha、git commit、完整指令）上傳到 `phy-ai-11/<run 名稱>`。
 
+**訓練被中斷**（spot VM 被回收、Colab 斷線）：`scripts/exp/train.sh --resume <run 名稱>` 會在同一台機器上從最後一個
+checkpoint 繼續，沿用同一個 W&B run 和 Hub repo。LeRobot 每 20000 步存一次 checkpoint；在可能被中斷的機器上，
+啟動時加 `-- --save_freq=10000`。
+
 ## 8. 評估
 
 ```bash

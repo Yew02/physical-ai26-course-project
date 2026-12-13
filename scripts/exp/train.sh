@@ -5,6 +5,7 @@
 #   scripts/exp/train.sh --task cutlery_arrangement --data v2 --policy diffusion --steps 100000 --seed 1000
 #   scripts/exp/train.sh --task cutlery_arrangement --data v2 --policy act --finetune-from <job name of a v1 run>
 #   scripts/exp/train.sh ... -- --policy.chunk_size=50       (extra lerobot-train flags after --)
+#   scripts/exp/train.sh --resume <job name>                 (continue an interrupted run)
 #
 # Options:
 #   --data vN              released dataset version (tag); never "main"
@@ -16,6 +17,10 @@
 #                          the Hub repo <HF_ORG>/JOB). Normalization stats come from the new dataset.
 #                          Official per-version results are trained from scratch; fine-tuning is a quick probe.
 #   --no-push              do not push the checkpoint to the Hub
+#   --resume JOB           continue the interrupted run outputs/train/JOB (spot VM preempted, Colab
+#                          disconnected) from its last checkpoint, on the same machine, with the same W&B
+#                          run and Hub repo; takes no other option. Checkpoints are saved every 20000 steps
+#                          by default: on a machine that can be interrupted, add -- --save_freq=10000.
 #
 # Run name: <task>_<policy>_<data>_s<seed>[_ft-<version of the base run>]_<UTC time>. W&B tags: task:, data:,
 # policy:, scratch|finetune, who:. exp_manifest.json in the output folder (and on the Hub) records the
@@ -23,7 +28,7 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 
-TASK="" DATA="" POLICY="" STEPS=100000 BATCH="" SEED=1000 FT="" PUSH=1 EXTRA=()
+TASK="" DATA="" POLICY="" STEPS=100000 BATCH="" SEED=1000 FT="" PUSH=1 RESUME="" EXTRA=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --task) TASK="$2"; shift 2 ;;
@@ -34,11 +39,29 @@ while [ $# -gt 0 ]; do
         --seed) SEED="$2"; shift 2 ;;
         --finetune-from) FT="$2"; shift 2 ;;
         --no-push) PUSH=0; shift ;;
+        --resume) RESUME="$2"; shift 2 ;;
         --) shift; EXTRA=("$@"); break ;;
-        -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
         *) die "unknown option $1 (see --help)" ;;
     esac
 done
+
+if [ -n "${RESUME}" ]; then
+    [ -z "${TASK}${DATA}${POLICY}${FT}" ] && [ ${#EXTRA[@]} -eq 0 ] || die "--resume takes no other option: the run keeps its settings"
+    OUT="${EXP_ROOT}/outputs/train/${RESUME}"
+    [ -f "${OUT}.launch.env" ] || die "${OUT}.launch.env not found: --resume takes the job name of a run started by this script on this machine"
+    # shellcheck disable=SC1091
+    source "${OUT}.launch.env"  # TASK POLICY DATA SEED STEPS BATCH FT PUSH MODE JOB DATA_SHA WHO LAUNCH_COMMIT CMD_JSON
+    CKPT_CFG="${OUT}/checkpoints/last/pretrained_model/train_config.json"
+    [ -f "${CKPT_CFG}" ] || die "${RESUME} stopped before its first checkpoint: delete ${OUT} and start a new run"
+    load_task "${TASK}"
+    require_hf
+    require_wandb
+    [ "$(git_commit)" = "${LAUNCH_COMMIT}" ] \
+        || warn "HEAD $(git rev-parse --short HEAD) is not the commit the run started at (${LAUNCH_COMMIT:0:10}); the manifest keeps the original"
+    RUN=(lerobot-train --config_path="${CKPT_CFG}" --resume=true)
+    info "resuming ${JOB} from step $(basename "$(readlink -f "${OUT}/checkpoints/last")")"
+else
 load_task "${TASK}"
 require_hf
 require_wandb
@@ -104,10 +127,19 @@ CMD=(lerobot-train
     "--wandb.notes=data ${DATASET_REPO}@${DATA} (${DATA_SHA:0:10}), git $(git_commit | cut -c1-10), ${MODE}, by ${WHO}"
     "${EXTRA[@]+"${EXTRA[@]}"}")
 
+LAUNCH_COMMIT="$(git_commit)"
+CMD_JSON="$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1:]))' "${CMD[@]}")"
 mkdir -p "$(dirname "${OUT}")"
+# Everything --resume needs to finish this run the same way (beside OUT: lerobot-train refuses an existing OUT).
+for v in TASK POLICY DATA SEED STEPS BATCH FT PUSH MODE JOB DATA_SHA WHO LAUNCH_COMMIT CMD_JSON; do
+    printf '%s=%q\n' "${v}" "${!v}"
+done > "${OUT}.launch.env"
+RUN=("${CMD[@]}")
 info "job ${JOB}"
-printf '%q ' "${CMD[@]}"; echo
-uv run --quiet "${CMD[@]}"
+fi
+
+printf '%q ' "${RUN[@]}"; echo
+uv run --quiet "${RUN[@]}"
 
 # Manifest: everything needed to reproduce this checkpoint.
 python3 - "${OUT}" <<EOF
@@ -115,10 +147,10 @@ import json, sys
 json.dump({
     "job_name": "${JOB}", "task": "${TASK_SLUG}", "task_id": "${TASK_ID}", "policy": "${POLICY}",
     "dataset_repo": "${DATASET_REPO}", "dataset_version": "${DATA}", "dataset_sha": "${DATA_SHA}",
-    "git_commit": "$(git_commit)", "mode": "${MODE}", "finetune_from": "${FT}", "seed": ${SEED},
+    "git_commit": "${LAUNCH_COMMIT}", "mode": "${MODE}", "finetune_from": "${FT}", "seed": ${SEED},
     "steps": ${STEPS}, "batch_size": ${BATCH}, "who": "${WHO}",
     "policy_repo": "${HF_ORG}/${JOB}" if ${PUSH} else None,
-    "command": $(python3 -c 'import json,sys; print(json.dumps(sys.argv[1:]))' "${CMD[@]}"),
+    "command": ${CMD_JSON},
 }, open(sys.argv[1] + "/exp_manifest.json", "w"), indent=2)
 EOF
 exp_tool wandb-annotate --output-dir "${OUT}" --entity "${WANDB_ENTITY}" --project "${WANDB_PROJECT}" \

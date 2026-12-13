@@ -209,6 +209,10 @@ normalization statistics from the new dataset in both cases.
 Run name: `<task>_<policy>_<vN>_s<seed>[_ft-<vM>]_<UTC time>`. The checkpoint is pushed to
 `phy-ai-11/<run name>` together with `exp_manifest.json` (dataset sha, git commit, command).
 
+**Interrupted run** (spot VM preempted, Colab disconnected): `scripts/exp/train.sh --resume <run name>`
+continues from the last checkpoint on the same machine, in the same W&B run and Hub repo. LeRobot saves
+a checkpoint every 20000 steps; on a machine that can be interrupted, start with `-- --save_freq=10000`.
+
 ## 8. Evaluation
 
 ```bash
