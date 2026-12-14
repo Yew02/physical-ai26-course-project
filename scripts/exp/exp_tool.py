@@ -541,18 +541,22 @@ def cmd_wandb_eval(a) -> None:
         numbers[f"eval/{label}/{spec}/out_dist_success_rate"] = _rate(s_out, n_out)
     report = json.loads(Path(a.report_json).read_text()) if a.report_json and Path(a.report_json).exists() else None
     stress_counts = rollout_counts(Path(a.stress_log)) if a.stress_log else None
+    # The stress test is its own W&B section (eval_stress/<label>/...), apart from the official evaluation
+    # (eval/<label>/...): different starts, never mixed in one panel.
+    stress = f"eval_stress/{label}"
     for name, col in ((report or {}).get("columns") or {}).items():
         if col is None:
             continue
         key = name.replace(" ", "_").replace("(", "").replace(")", "")
-        numbers[f"eval/{label}/{key}/mean_stage"] = col.get("mean_stage")
+        prefix = stress if key == "stress_test" else f"eval/{label}/{key}"
+        numbers[f"{prefix}/mean_stage"] = col.get("mean_stage")
         for obj, d in (col.get("median_final_distance_cm") or {}).items():
-            numbers[f"eval/{label}/{key}/median_final_distance_cm/{obj}"] = d
+            numbers[f"{prefix}/median_final_distance_cm/{obj}"] = d
         for reason, count in (col.get("failure_reasons") or {}).items():
-            numbers[f"eval/{label}/{key}/failure/{reason}"] = count
+            numbers[f"{prefix}/failure/{reason}"] = count
     if stress_counts is not None:
-        numbers[f"eval/{label}/stress_test/success_rate"] = stress_counts["success_rate"]
-        numbers[f"eval/{label}/stress_test/runs"] = stress_counts["runs"]
+        numbers[f"{stress}/success_rate"] = stress_counts["success_rate"]
+        numbers[f"{stress}/runs"] = stress_counts["runs"]
     numbers = {k: v for k, v in numbers.items() if v is not None}
     # Text: W&B shows it in the run's Overview (summary), not in charts.
     texts = {f"eval/{label}/git_commit": a.git_commit,  # the evaluating code; can differ from the training commit
@@ -566,27 +570,23 @@ def cmd_wandb_eval(a) -> None:
     # Everything goes through one log call, so each value is in the run's history and its panel shows it
     # (values only in the summary leave the workspace's chart panels empty).
     data: dict = dict(numbers)
-    split_rows = eval_split_rows(counts, comp)
-    if stress_counts is not None:
-        split_rows.append(["stress_test", "all", stress_counts["runs"], stress_counts["successes"],
-                           stress_counts["success_rate"]])
-    data[f"eval/{label}/success_table"] = wandb.Table(columns=EVAL_TABLE_COLUMNS, data=split_rows)
+    data[f"eval/{label}/success_table"] = wandb.Table(columns=EVAL_TABLE_COLUMNS, data=eval_split_rows(counts, comp))
     cols, rows = episode_rows(Path(a.rollout_log))
     data[f"eval/{label}/episodes"] = wandb.Table(columns=cols, data=rows)
     if a.stress_log:
         cols, rows = episode_rows(Path(a.stress_log))
-        data[f"eval/{label}/stress_episodes"] = wandb.Table(columns=cols, data=rows)
+        data[f"{stress}/episodes"] = wandb.Table(columns=cols, data=rows)
     for fig_dir in dict.fromkeys(str(Path(d).resolve()) for d in (a.figures_dir, a.report_figures_dir) if d):
         for fig in sorted(glob.glob(str(Path(fig_dir) / "*.png")))[:12]:
             data[f"eval/{label}/figures/{Path(fig).stem}"] = wandb.Image(fig)
     # Videos: one per failure reason and 1-2 successes when the log has metrics, else failures and successes mixed.
     er = _eval_report_module()
-    videos = [("", v) for v in (er.failure_videos(Path(a.rollout_log), a.videos_dir)
-                                or pick_videos(a.videos_dir, a.max_videos))]
+    videos = [(f"eval/{label}", v) for v in (er.failure_videos(Path(a.rollout_log), a.videos_dir)
+                                             or pick_videos(a.videos_dir, a.max_videos))]
     if a.stress_log:
-        videos += [("stress_", v) for v in er.failure_videos(Path(a.stress_log), a.stress_videos_dir)]
-    for prefix, vid in videos:
-        data[f"eval/{label}/videos/{prefix}{vid.stem}"] = wandb.Video(str(vid), format="mp4")
+        videos += [(stress, v) for v in er.failure_videos(Path(a.stress_log), a.stress_videos_dir)]
+    for section, vid in videos:
+        data[f"{section}/videos/{vid.stem}"] = wandb.Video(str(vid), format="mp4")
     run.log(data)
     for k, v in texts.items():
         if v is not None:
