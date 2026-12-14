@@ -81,9 +81,9 @@ python scripts/rollout.py \
 | `--policy_language_instruction` | Language instruction for language-conditioned policies, the same for every episode. By default each episode gets its own task text from the eval file (by name or by color), which is also logged as `instruction`. |
 | `--device=cuda` | Runs simulation and inference on the GPU. |
 | `--enable_cameras` | Enables camera rendering. Required, because the policy needs images. |
-| `--eval_rounds` | Total number of evaluation episodes, counted over all environments (with `--num_envs 2` and `--eval_rounds 1`, one episode is run). `0` (the default) removes the time limit and never stops by itself: every episode runs until success or a manual reset (`R` in the GUI), then the next one starts, and no final success rate is printed. Use a positive value for a graded run. |
+| `--eval_rounds` | Total number of counted evaluation episodes, counted over all environments (with `--num_envs 2` and `--eval_rounds 1`, one episode is scored). `0` (the default) removes the time limit and never stops by itself: every episode runs until success or a manual reset (`R` in the GUI), then the next one starts, and no final success rate is printed. Use a positive value for a graded run. |
 | `--episode_length_s` | Episode length in seconds. By default the task's graded length is used; the value in use is printed at start. |
-| `--seed` | Seed of the object-position, lighting, and reference-form randomization (default `42`). A fixed seed compares policies on the same episodes. |
+| `--seed` | Seed of the object-position, lighting, and instruction/reference-form sequence (default `42`). Rollout assigns factors only by the global counted episode index, ensuring that factor assignments are independent of `--eval_rounds` and `--num_envs`. Different environment counts only interleave the same sequence across env slots. |
 | `--num_envs` | Number of environments simulated in parallel (default 1); this many episodes run at once, and the total is still capped by `--eval_rounds`. |
 | `--headless` | Runs without the GUI window. |
 

@@ -173,7 +173,9 @@ run, but the policy may perform much worse:
 | Setting | Value | Defined in |
 |---|---|---|
 | Robot | Franka Panda, same joints and gripper | template |
-| Action space | `use_joint_position_actions()`: 7 absolute joint targets + 1 gripper command, stiffness 80, damping 4 | template |
+| Action space | `use_joint_position_actions()`: 7 absolute joint targets + 1 gripper command | template |
+| Joint gains | arm stiffness 80; damping 10 on every arm and gripper joint (`FRANKA_JOINT_DAMPING`), set in the actuator configs by `use_joint_position_actions()`, so state machine, teleoperation and rollout all run with it from the first step | template |
+| Re-render on reset | `num_rerenders_on_reset = 5`, so the first frame after a reset is not the previous episode's | template |
 | Control rate | `decimation = 1` (set by the template) with Isaac Lab's default `sim.dt = 1/60`, one action per `env.step()` | template |
 | Cameras | exactly `front` and `wrist`, RGB, 640×480 | template (`front` pose per task) |
 | Frame builder | `build_lerobot_frame`, unchanged keys and shapes | template |

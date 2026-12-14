@@ -197,7 +197,6 @@ class CupStackingStateMachine(StateMachineBase):
 
     def get_action(self, env) -> torch.Tensor:
         robot = env.scene["robot"]
-        robot.write_joint_damping_to_sim(damping=10.0)
 
         blue_cup_pos_w = env.scene[_BLUE_CUP_NAME].data.root_pos_w.clone()
         pink_cup_pos_w = env.scene[_PINK_CUP_NAME].data.root_pos_w.clone()
