@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import random
 from typing import TYPE_CHECKING
 
@@ -31,10 +32,10 @@ DEFAULT_HDR_TEXTURES = [
 class randomize_light(ManagerTermBase):
     """Randomize a USD light (DomeLight, RectLight, ...) on each reset.
 
-    Samples come from a private RNG seeded with ``env.cfg.seed`` and the asset
-    name, so the lighting sequence is reproducible for a given seed and is not
-    shifted by other consumers of the global ``random`` state (policy, other
-    events). Each env in ``env_ids`` gets its own sample.
+    Normal collection samples come from a private RNG seeded with
+    ``env.cfg.seed`` and the asset name. Rollout supplies counted episode ids;
+    in that mode each sample is keyed by the seed and counted episode id, and
+    auto-resets restore the current value instead of advancing the sequence.
     """
 
     def __init__(self, cfg: EventTerm, env: ManagerBasedEnv):
@@ -55,26 +56,53 @@ class randomize_light(ManagerTermBase):
     ):
         from .scene_factors import env_prims, is_env_scoped
 
-        ids = range(env.num_envs) if env_ids is None else sorted(env_ids.tolist())
+        ids = list(range(env.num_envs) if env_ids is None else sorted(env_ids.tolist()))
         prims = env_prims(env.scene, asset_cfg.name, ids)
         # A global (non env-scoped) light has a single prim shared by all envs: sample it once.
         if not is_env_scoped(env.scene, asset_cfg.name):
+            ids = ids[:1]
             prims = prims[:1]
 
-        rng = self._rng
-        for prim in prims:
-            prim.GetAttribute("inputs:intensity").Set(rng.uniform(*intensity_range))
+        stored = getattr(env, "_rollout_light_values", {})
+        for env_id, prim in zip(ids, prims):
+            episode_id = _rollout_episode_id(env, env_id)
+            previous = stored.get((asset_cfg.name, env_id))
+            if episode_id is not None and not _is_explicit_rollout_reset(env):
+                if previous is not None:
+                    intensity, color, enabled, temperature, texture = previous
+                    prim.GetAttribute("inputs:intensity").Set(intensity)
+                    prim.GetAttribute("inputs:color").Set(color)
+                    prim.GetAttribute("inputs:enableColorTemperature").Set(enabled)
+                    if enabled:
+                        prim.GetAttribute("inputs:colorTemperature").Set(temperature)
+                    if texture is not None:
+                        prim.GetAttribute("inputs:texture:file").Set(texture)
+                continue
+
+            rng = self._rng if episode_id is None else _episode_rng(env, f"light:{asset_cfg.name}", episode_id)
+            intensity = rng.uniform(*intensity_range)
+            prim.GetAttribute("inputs:intensity").Set(intensity)
 
             offsets = [rng.uniform(-color_variation, color_variation) for _ in range(3)]
             avg = sum(offsets) / 3
-            prim.GetAttribute("inputs:color").Set(tuple(max(0.0, min(1.0, 0.75 + o - avg)) for o in offsets))
+            color = tuple(max(0.0, min(1.0, 0.75 + o - avg)) for o in offsets)
+            prim.GetAttribute("inputs:color").Set(color)
 
+            enabled = color_temperature_range is not None
+            temperature = None
             if color_temperature_range is not None:
                 prim.GetAttribute("inputs:enableColorTemperature").Set(True)
-                prim.GetAttribute("inputs:colorTemperature").Set(rng.uniform(*color_temperature_range))
+                temperature = rng.uniform(*color_temperature_range)
+                prim.GetAttribute("inputs:colorTemperature").Set(temperature)
 
+            texture = None
             if textures:
-                prim.GetAttribute("inputs:texture:file").Set(rng.choice(textures))
+                texture = rng.choice(textures)
+                prim.GetAttribute("inputs:texture:file").Set(texture)
+            if episode_id is not None:
+                stored[(asset_cfg.name, env_id)] = (intensity, color, enabled, temperature, texture)
+        if stored:
+            env._rollout_light_values = stored
 
 
 def randomize_light_conditions(
@@ -103,8 +131,9 @@ class choose_object_references(ManagerTermBase):
     A form (``"name"``, ``"color"``, ...) says how the task text refers to the objects of
     ``env.cfg.object_references``: by name ("the fork") or by a property ("the pink object"). The
     objects themselves never change. One form per episode, for every object, drawn with ``weights``
-    (``env.cfg.reference_weights``) from a private RNG seeded with ``env.cfg.seed``, as in
-    ``randomize_light``. The chosen form is kept in ``env.object_reference_forms[env_id]``, which
+    (``env.cfg.reference_weights``) from a private RNG seeded with ``env.cfg.seed``. Rollout
+    instead keys the form by the counted episode id, so auto-resets cannot shift later episodes.
+    The chosen form is kept in ``env.object_reference_forms[env_id]``, which
     ``SingleArmFrankaTaskEnvCfg.task_text`` reads.
     """
 
@@ -123,9 +152,20 @@ class choose_object_references(ManagerTermBase):
     def __call__(self, env: ManagerBasedEnv, env_ids: torch.Tensor | None, weights: dict[str, float]):
         from simulator.utils.scene_factors import pick_reference_form
 
-        ids = range(env.num_envs) if env_ids is None else sorted(env_ids.tolist())
+        ids = list(range(env.num_envs) if env_ids is None else sorted(env_ids.tolist()))
+        stored = getattr(env, "_rollout_reference_forms", {})
         for env_id in ids:
-            env.object_reference_forms[env_id] = pick_reference_form(self._rng, weights)
+            episode_id = _rollout_episode_id(env, env_id)
+            if episode_id is not None and not _is_explicit_rollout_reset(env):
+                if env_id in stored:
+                    env.object_reference_forms[env_id] = stored[env_id]
+                continue
+            rng = self._rng if episode_id is None else _episode_rng(env, "object_references", episode_id)
+            env.object_reference_forms[env_id] = pick_reference_form(rng, weights)
+            if episode_id is not None:
+                stored[env_id] = env.object_reference_forms[env_id]
+        if stored:
+            env._rollout_reference_forms = stored
 
 
 def choose_object_reference_forms(weights: dict[str, float]) -> EventTerm:
@@ -134,6 +174,34 @@ def choose_object_reference_forms(weights: dict[str, float]) -> EventTerm:
 
 
 _POSE_KEYS = ("x", "y", "z", "roll", "pitch", "yaw")
+
+
+def _rollout_episode_id(env, env_id: int) -> int | None:
+    """Stable counted-episode id installed by ``scripts/rollout.py``."""
+    episode_ids = getattr(env, "_rollout_episode_ids", None)
+    return None if episode_ids is None else int(episode_ids[env_id])
+
+
+def _is_explicit_rollout_reset(env) -> bool:
+    return bool(getattr(env, "_rollout_explicit_reset", False))
+
+
+def _episode_seed(env, factor: str, episode_id: int) -> int:
+    base = env.cfg.seed if env.cfg.seed is not None else 0
+    payload = f"{base}:{factor}:{episode_id}".encode()
+    return int.from_bytes(hashlib.blake2b(payload, digest_size=8).digest(), "little") & ((1 << 63) - 1)
+
+
+def _episode_rng(env, factor: str, episode_id: int) -> random.Random:
+    return random.Random(_episode_seed(env, factor, episode_id))
+
+
+def _episode_torch_sample(env, factor: str, episode_id: int, low, high) -> torch.Tensor:
+    generator = torch.Generator(device=env.device)
+    generator.manual_seed(_episode_seed(env, factor, episode_id))
+    low = torch.as_tensor(low, device=env.device)
+    high = torch.as_tensor(high, device=env.device)
+    return low + (high - low) * torch.rand((6,), generator=generator, device=env.device)
 
 
 def reset_objects_apart(
@@ -158,12 +226,31 @@ def reset_objects_apart(
         for name in names
     }
     defaults = {name: env.scene[name].data.default_root_state[env_ids].clone() for name in names}
+    rollout_ids = [_rollout_episode_id(env, int(env_id)) for env_id in env_ids.tolist()]
 
-    def sample(count: int) -> dict[str, torch.Tensor]:
-        return {
-            name: math_utils.sample_uniform(ranges[name][:, 0], ranges[name][:, 1], (count, 6), device=device)
-            for name in names
-        }
+    def sample(row_episode_ids, attempt: int = 0) -> dict[str, torch.Tensor]:
+        result = {}
+        for name in names:
+            rows = []
+            for episode_id in row_episode_ids:
+                if episode_id is None:
+                    rows.append(
+                        math_utils.sample_uniform(
+                            ranges[name][:, 0], ranges[name][:, 1], (1, 6), device=device
+                        )[0]
+                    )
+                else:
+                    rows.append(
+                        _episode_torch_sample(
+                            env,
+                            f"object:{name}:attempt:{attempt}",
+                            episode_id,
+                            ranges[name][:, 0],
+                            ranges[name][:, 1],
+                        )
+                    )
+            result[name] = torch.stack(rows)
+        return result
 
     def too_close(offsets: dict[str, torch.Tensor], idx: torch.Tensor) -> torch.Tensor:
         xy = torch.stack([defaults[name][idx, :2] + offsets[name][:, :2] for name in names], dim=1)
@@ -171,12 +258,26 @@ def reset_objects_apart(
         dist = dist + torch.eye(len(names), device=device) * min_distance
         return (dist < min_distance).flatten(1).any(dim=1)
 
-    offsets = sample(num)
+    stored = getattr(env, "_rollout_object_offsets", {})
+    if rollout_ids and rollout_ids[0] is not None and not _is_explicit_rollout_reset(env):
+        for name in names:
+            offsets = stored[name][env_ids]
+            asset = env.scene[name]
+            root = defaults[name]
+            positions = root[:, 0:3] + env.scene.env_origins[env_ids] + offsets[:, 0:3]
+            rotations = math_utils.quat_from_euler_xyz(offsets[:, 3], offsets[:, 4], offsets[:, 5])
+            orientations = math_utils.quat_mul(root[:, 3:7], rotations)
+            asset.write_root_pose_to_sim(torch.cat([positions, orientations], dim=-1), env_ids=env_ids)
+            asset.write_root_velocity_to_sim(root[:, 7:13], env_ids=env_ids)
+        return
+
+    offsets = sample(rollout_ids)
     redo = torch.nonzero(too_close(offsets, torch.arange(num, device=device))).flatten()
-    for _ in range(max_retries):
+    for attempt in range(1, max_retries + 1):
         if len(redo) == 0:
             break
-        resampled = sample(len(redo))
+        selected_episode_ids = [rollout_ids[index] for index in redo.tolist()]
+        resampled = sample(selected_episode_ids, attempt)
         for name in names:
             offsets[name][redo] = resampled[name]
         redo = redo[too_close(resampled, redo)]
@@ -189,6 +290,12 @@ def reset_objects_apart(
         orientations = math_utils.quat_mul(root[:, 3:7], rotations)
         asset.write_root_pose_to_sim(torch.cat([positions, orientations], dim=-1), env_ids=env_ids)
         asset.write_root_velocity_to_sim(root[:, 7:13], env_ids=env_ids)
+    if rollout_ids and rollout_ids[0] is not None:
+        if not stored:
+            stored = {name: torch.zeros((env.num_envs, 6), device=device) for name in names}
+        for name in names:
+            stored[name][env_ids] = offsets[name]
+        env._rollout_object_offsets = stored
 
 
 def randomize_objects_apart(

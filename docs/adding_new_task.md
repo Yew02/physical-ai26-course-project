@@ -51,7 +51,8 @@ The **template** `SingleArmFrankaTaskEnvCfg` already provides:
   every 1/30 s), the end-effector frames, and a dome light;
 - the observations (`joint_pos`, camera images, ...);
 - the action setup `use_joint_position_actions()`: seven absolute joint
-  targets plus one binary gripper command, with joint stiffness 80 and damping 4
+  targets plus one binary gripper command, with arm stiffness 80, damping 10 on
+  every joint (set in the actuator configs, so recording and rollout share it)
   and gravity disabled on the robot links;
 - `build_lerobot_frame`, which turns every step into a dataset row
   ([Data Collection §5](data_collection.md#5-the-recorder-and-the-dataset));

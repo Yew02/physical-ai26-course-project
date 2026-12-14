@@ -78,7 +78,9 @@ A self-defined task adds one step before recording:
 ### 3.1 Requirements
 
 - A Linux x86_64 machine with an NVIDIA RTX GPU (16 GB VRAM or more) and
-  driver 570 or newer (`nvidia-smi` must work). Without one, a cloud GPU can be
+  an NVIDIA 580.x driver, at least 580.65.06 for the Isaac Sim 5.1 stack
+  ([NVIDIA's Isaac Sim 5.1 requirements](https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/requirements.html))
+  (`nvidia-smi` must work). Do not use 570.x or 595.x version. Without one, a cloud GPU can be
   used; see
   [Cloud GPU Setup with GlowsAI](https://docs.google.com/presentation/d/1xPHm3gNNvLbX7aOWnY_xW5dfVLEa9XiBuskMbRsgxI8/edit?usp=sharing).
   Recording and rollout render camera images, which needs a GPU with RT cores

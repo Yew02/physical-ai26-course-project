@@ -12,10 +12,14 @@ from isaaclab.sim.schemas import MassPropertiesCfg
 from isaaclab.utils import configclass
 
 from leisaac.utils.general_assets import parse_usd_and_create_subassets
-from leisaac.utils.domain_randomization import domain_randomization, randomize_object_uniform
+from leisaac.utils.domain_randomization import domain_randomization
 from simulator import ASSETS_ROOT
 from simulator.assets.scenes.dining_room import DINING_ROOM_CFG, DINING_ROOM_USD_PATH
-from simulator.utils.domain_randomization import choose_object_reference_forms, randomize_light_conditions
+from simulator.utils.domain_randomization import (
+    choose_object_reference_forms,
+    randomize_light_conditions,
+    randomize_objects_apart,
+)
 
 from simulator.tasks.template.single_arm_franka_cfg import (
     SingleArmFrankaObservationsCfg,
@@ -179,21 +183,22 @@ class CutleryArrangementEnvCfg(SingleArmFrankaTaskEnvCfg):
         domain_randomization(
             self,
             random_options=[
-                randomize_object_uniform(
-                    "knife",
-                    pose_range={
-                        "x": (-0.05, 0.05),
-                        "y": (-0.05, 0.05),
-                        "z": (0.0, 0.0),
+                # The utensils start about 14 cm apart; keep their roots at least
+                # 8 cm apart so random placement does not create an overlap.
+                randomize_objects_apart(
+                    pose_ranges={
+                        "knife": {
+                            "x": (-0.05, 0.05),
+                            "y": (-0.05, 0.05),
+                            "z": (0.0, 0.0),
+                        },
+                        "fork": {
+                            "x": (-0.05, 0.05),
+                            "y": (-0.05, 0.05),
+                            "z": (0.0, 0.0),
+                        },
                     },
-                ),
-                randomize_object_uniform(
-                    "fork",
-                    pose_range={
-                        "x": (-0.05, 0.05),
-                        "y": (-0.05, 0.05),
-                        "z": (0.0, 0.0),
-                    },
+                    min_distance=0.08,
                 ),
                 randomize_light_conditions(
                     "rect_light",

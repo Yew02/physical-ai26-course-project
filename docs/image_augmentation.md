@@ -78,9 +78,10 @@ randomize_light_conditions(
 - **Intensity** is the USD `inputs:intensity` of the light, without a unit.
 - **Color temperature** is in kelvin: lower values are warmer (more orange),
   higher values cooler (more blue).
-- Both values are drawn uniformly from their range, from a random generator
-  seeded with the environment's seed, so the same seed gives the same
-  sequence of lights.
+- Both values are drawn uniformly from their range. During rollout, each
+  counted episode gets a deterministic light sample keyed only by the
+  environment seed and global episode index, so environment count and policy
+  completion time cannot shift the sequence.
 - `color_variation=0.0` and `textures=[]` keep the light's tint and texture
   fixed; only intensity and color temperature change.
 
