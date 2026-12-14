@@ -531,87 +531,94 @@ def action_horizon(rollout_log: Path) -> int | None:
     return int(m.group(1)) if m else None
 
 
+METRICS_COLUMNS = ["group", "episodes", "successes", "success_rate", "ci95_low", "ci95_high", "mean_stage",
+                   "median_dist_fork_cm", "median_dist_knife_cm", "median_time_to_success_s", "wrong_side",
+                   "never_grasped", "dropped", "imprecise", "timeout", "action_horizon"]
+
+
+def metrics_rows(groups: dict[str, dict | None], horizon: int | None) -> list[list]:
+    """One row per group of eval-report columns (report.json), in METRICS_COLUMNS order; empty groups skipped."""
+    rows = []
+    for name, col in groups.items():
+        if not col or not col.get("episodes"):
+            continue
+        ci = col.get("success_ci95") or [None, None]
+        dist = col.get("median_final_distance_cm") or {}
+        fail = col.get("failure_reasons") or {}
+        rows.append([name, col.get("episodes"), col.get("successes"), col.get("success_rate"), ci[0], ci[1],
+                     col.get("mean_stage"), dist.get("fork"), dist.get("knife"), col.get("median_time_to_success_s"),
+                     *(fail.get(r, 0) for r in ("wrong_side", "never_grasped", "dropped", "imprecise", "timeout")),
+                     horizon])
+    return [[round(v, 3) if isinstance(v, float) else v for v in row] for row in rows]
+
+
+def eval_sections(label: str) -> tuple[str, str]:
+    """W&B section prefixes (official, stress test) of an evaluation label; ..._h<N> (eval.sh with another
+    action horizon) gets its own sections eval_h<N>/ and eval_stress_h<N>/."""
+    m = re.fullmatch(r"(.+)_h(\d+)", label)
+    if m is None:
+        return f"eval/{label}", f"eval_stress/{label}"
+    return f"eval_h{m.group(2)}/{m.group(1)}", f"eval_stress_h{m.group(2)}/{m.group(1)}"
+
+
 def cmd_wandb_eval(a) -> None:
     import wandb
 
     manifest = json.loads(Path(a.manifest).read_text())
     counts = rollout_counts(Path(a.rollout_log))
-    label = a.label
     comp = json.loads(Path(a.compare_json).read_text()) if a.compare_json and Path(a.compare_json).exists() else None
-    # Numbers go into the run's history: W&B gives every numeric key a chart panel, which stays empty for a
-    # number that is only in the summary. The seed is a number too, so it is logged here.
-    # W&B sections: eval/ (official) and eval_stress/ (stress test). A run with another action horizon
-    # (label ..._h<N>, see eval.sh) gets its own sections eval_h<N>/ and eval_stress_h<N>/.
-    m = re.fullmatch(r"(.+)_h(\d+)", label)
-    official, stress = ("eval", "eval_stress") if m is None else (f"eval_h{m.group(2)}", f"eval_stress_h{m.group(2)}")
-    if m is not None:
-        label = m.group(1)
-    stress = f"{stress}/{label}"
-    numbers = {f"{official}/{label}/success_rate": counts["success_rate"], f"{official}/{label}/runs": counts["runs"],
-               f"{official}/{label}/seed": counts["seed"]}
-    for c in (comp or {}).get("comparisons", []):
-        spec = Path(c["spec"]).stem
-        n_in, s_in = c.get("runs_in_distribution", 0), c.get("successes_in_distribution", 0)
-        n_out, s_out = c.get("runs", 0) - n_in, c.get("successes", 0) - s_in
-        numbers[f"{official}/{label}/{spec}/in_dist_runs"] = n_in
-        numbers[f"{official}/{label}/{spec}/in_dist_success_rate"] = _rate(s_in, n_in)
-        numbers[f"{official}/{label}/{spec}/out_dist_success_rate"] = _rate(s_out, n_out)
     report = json.loads(Path(a.report_json).read_text()) if a.report_json and Path(a.report_json).exists() else None
     stress_counts = rollout_counts(Path(a.stress_log)) if a.stress_log else None
-    # The stress test is its own W&B section (eval_stress/<label>/...), apart from the official evaluation
-    # (eval/<label>/...): different starts, never mixed in one panel.
-    for name, col in ((report or {}).get("columns") or {}).items():
-        if col is None:
-            continue
-        key = name.replace(" ", "_").replace("(", "").replace(")", "")
-        prefix = stress if key == "stress_test" else f"{official}/{label}/{key}"
-        numbers[f"{prefix}/mean_stage"] = col.get("mean_stage")
-        for obj, d in (col.get("median_final_distance_cm") or {}).items():
-            numbers[f"{prefix}/median_final_distance_cm/{obj}"] = d
-        for reason, count in (col.get("failure_reasons") or {}).items():
-            numbers[f"{prefix}/failure/{reason}"] = count
-    if stress_counts is not None:
-        numbers[f"{stress}/success_rate"] = stress_counts["success_rate"]
-        numbers[f"{stress}/runs"] = stress_counts["runs"]
-    # Actions executed per inference, as rollout.py reported it (the checkpoint's or the override).
-    for prefix, log in ((f"{official}/{label}", a.rollout_log), (stress, a.stress_log)):
-        h = action_horizon(Path(log)) if log else None
-        if h is not None:
-            numbers[f"{prefix}/action_horizon"] = h
-    numbers = {k: v for k, v in numbers.items() if v is not None}
-    # Text: W&B shows it in the run's Overview (summary), not in charts.
-    texts = {f"{official}/{label}/git_commit": a.git_commit,  # the evaluating code; can differ from the training commit
-             f"{official}/{label}/eval_file": counts["eval_file"],
-             f"{official}/{label}/eval_sha256": counts["eval_sha256"]}
+    official, stress = eval_sections(a.label)
+    cols = (report or {}).get("columns") or {}
+    h_off = action_horizon(Path(a.rollout_log))
+    h_str = action_horizon(Path(a.stress_log)) if a.stress_log else None
 
-    # disable_git: resuming the training run must not replace its git commit (the training code) with
-    # the commit of the evaluation; that one goes to eval/<label>/git_commit above.
-    run = wandb.init(entity=a.entity, project=a.project, id=manifest["wandb_run_id"], resume="allow",
-                     settings=wandb.Settings(disable_git=True))
-    # Everything goes through one log call, so each value is in the run's history and its panel shows it
-    # (values only in the summary leave the workspace's chart panels empty).
-    data: dict = dict(numbers)
-    data[f"{official}/{label}/success_table"] = wandb.Table(columns=EVAL_TABLE_COLUMNS, data=eval_split_rows(counts, comp))
-    cols, rows = episode_rows(Path(a.rollout_log))
-    data[f"{official}/{label}/episodes"] = wandb.Table(columns=cols, data=rows)
+    # Panels: tables, figures and videos only. Single numbers are not logged to the history (W&B would draw a
+    # one-point line chart for each); they are table cells, and the headline ones also go to the summary so the
+    # runs table can compare runs.
+    data: dict = {}
+    data[f"{official}/metrics"] = wandb.Table(
+        columns=METRICS_COLUMNS,
+        data=metrics_rows({"inside coverage": cols.get("inside coverage"),
+                           "beyond coverage": cols.get("beyond coverage")}, h_off))
+    data[f"{official}/success_table"] = wandb.Table(columns=EVAL_TABLE_COLUMNS, data=eval_split_rows(counts, comp))
+    names, rows = episode_rows(Path(a.rollout_log))
+    data[f"{official}/episodes"] = wandb.Table(columns=names, data=rows)
+    st = cols.get("stress test")
     if a.stress_log:
-        cols, rows = episode_rows(Path(a.stress_log))
-        data[f"{stress}/episodes"] = wandb.Table(columns=cols, data=rows)
+        groups = {"all": st, **{f"beyond: {c}": v for c, v in ((st or {}).get("by_condition") or {}).items()}}
+        data[f"{stress}/metrics"] = wandb.Table(columns=METRICS_COLUMNS, data=metrics_rows(groups, h_str))
+        names, rows = episode_rows(Path(a.stress_log))
+        data[f"{stress}/episodes"] = wandb.Table(columns=names, data=rows)
     for fig_dir in dict.fromkeys(str(Path(d).resolve()) for d in (a.figures_dir, a.report_figures_dir) if d):
         for fig in sorted(glob.glob(str(Path(fig_dir) / "*.png")))[:12]:
-            data[f"{official}/{label}/figures/{Path(fig).stem}"] = wandb.Image(fig)
+            data[f"{official}/figures/{Path(fig).stem}"] = wandb.Image(fig)
     # Videos: one per failure reason and 1-2 successes when the log has metrics, else failures and successes mixed.
     er = _eval_report_module()
-    videos = [(f"{official}/{label}", v) for v in (er.failure_videos(Path(a.rollout_log), a.videos_dir)
-                                             or pick_videos(a.videos_dir, a.max_videos))]
+    videos = [(official, v) for v in (er.failure_videos(Path(a.rollout_log), a.videos_dir)
+                                      or pick_videos(a.videos_dir, a.max_videos))]
     if a.stress_log:
         videos += [(stress, v) for v in er.failure_videos(Path(a.stress_log), a.stress_videos_dir)]
     for section, vid in videos:
         data[f"{section}/videos/{vid.stem}"] = wandb.Video(str(vid), format="mp4")
+
+    summary = {f"{official}/success_rate": counts["success_rate"], f"{official}/runs": counts["runs"],
+               f"{official}/seed": counts["seed"], f"{official}/action_horizon": h_off,
+               f"{official}/git_commit": a.git_commit,  # the evaluating code; can differ from the training commit
+               f"{official}/eval_file": counts["eval_file"], f"{official}/eval_sha256": counts["eval_sha256"]}
+    if stress_counts is not None:
+        summary.update({f"{stress}/success_rate": stress_counts["success_rate"],
+                        f"{stress}/runs": stress_counts["runs"], f"{stress}/action_horizon": h_str})
+    summary = {k: v for k, v in summary.items() if v is not None}
+
+    # disable_git: resuming the training run must not replace its git commit (the training code) with
+    # the commit of the evaluation; that one goes to <section>/git_commit above.
+    run = wandb.init(entity=a.entity, project=a.project, id=manifest["wandb_run_id"], resume="allow",
+                     settings=wandb.Settings(disable_git=True))
     run.log(data)
-    for k, v in texts.items():
-        if v is not None:
-            run.summary[k] = v
+    for k, v in summary.items():
+        run.summary[k] = v
     # Files keep their path under the evaluation's output folder (<label>_<time>/rollout.jsonl,
     # <label>_<time>/stress/rollout.jsonl, ...), so evaluations and the stress log never replace each other.
     base = str(Path(a.rollout_log).resolve().parent.parent)
@@ -619,8 +626,7 @@ def cmd_wandb_eval(a) -> None:
         if f and Path(f).exists():
             run.save(str(Path(f).resolve()), base_path=base, policy="now")
     run.finish()
-    print(json.dumps({"label": label, **counts, **numbers, **{k: v for k, v in texts.items() if v is not None}},
-                     indent=2))
+    print(json.dumps({"label": a.label, **summary}, indent=2))
 
 
 def main() -> None:
