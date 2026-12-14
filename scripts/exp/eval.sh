@@ -81,6 +81,10 @@ fi
 POLICY_TYPE="$(exp_tool policy-type --checkpoint "${CK}")"
 DATA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dataset_version"])' "${MANIFEST}")"
 LABEL="${CKPT}_seed${SEED}_n${ROUNDS}"
+# A changed action horizon is a different deployment of the checkpoint: keep its results apart.
+for a in "${EXTRA[@]+"${EXTRA[@]}"}"; do
+    [[ "${a}" =~ ^--policy_action_horizon=([0-9]+)$ ]] && LABEL="${LABEL}_h${BASH_REMATCH[1]}"
+done
 # Headless rollout: no real-time limit unless the caller sets one (the simulation is the same).
 STEP_HZ=()
 [[ " ${EXTRA[*]+"${EXTRA[*]}"} " == *" --step_hz"* ]] || STEP_HZ=(--step_hz 1000)
