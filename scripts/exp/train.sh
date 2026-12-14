@@ -17,6 +17,9 @@
 #                          the Hub repo <HF_ORG>/JOB). Normalization stats come from the new dataset.
 #                          Official per-version results are trained from scratch; fine-tuning is a quick probe.
 #   --no-push              do not push the checkpoint to the Hub
+#   --gpus N               train on N GPUs of this machine (default 1) with accelerate (data parallel):
+#                          each GPU takes --batch_size samples, so the effective batch is N x batch_size;
+#                          --steps counts optimizer steps as with one GPU
 #   --resume JOB           continue the interrupted run outputs/train/JOB (spot VM preempted, Colab
 #                          disconnected) from its last checkpoint, on the same machine, with the same W&B
 #                          run and Hub repo; takes no other option. Checkpoints are saved every 20000 steps
@@ -28,7 +31,7 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 
-TASK="" DATA="" POLICY="" STEPS=100000 BATCH="" SEED=1000 FT="" PUSH=1 RESUME="" EXTRA=()
+TASK="" DATA="" POLICY="" STEPS=100000 BATCH="" SEED=1000 FT="" PUSH=1 RESUME="" GPUS="" EXTRA=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --task) TASK="$2"; shift 2 ;;
@@ -39,19 +42,21 @@ while [ $# -gt 0 ]; do
         --seed) SEED="$2"; shift 2 ;;
         --finetune-from) FT="$2"; shift 2 ;;
         --no-push) PUSH=0; shift ;;
+        --gpus) GPUS="$2"; shift 2 ;;
         --resume) RESUME="$2"; shift 2 ;;
         --) shift; EXTRA=("$@"); break ;;
-        -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
         *) die "unknown option $1 (see --help)" ;;
     esac
 done
 
 if [ -n "${RESUME}" ]; then
-    [ -z "${TASK}${DATA}${POLICY}${FT}" ] && [ ${#EXTRA[@]} -eq 0 ] || die "--resume takes no other option: the run keeps its settings"
+    [ -z "${TASK}${DATA}${POLICY}${FT}${GPUS}" ] && [ ${#EXTRA[@]} -eq 0 ] || die "--resume takes no other option: the run keeps its settings"
     OUT="${EXP_ROOT}/outputs/train/${RESUME}"
     [ -f "${OUT}.launch.env" ] || die "${OUT}.launch.env not found: --resume takes the job name of a run started by this script on this machine"
     # shellcheck disable=SC1091
-    source "${OUT}.launch.env"  # TASK POLICY DATA SEED STEPS BATCH FT PUSH MODE JOB DATA_SHA WHO LAUNCH_COMMIT CMD_JSON
+    GPUS=1  # runs launched before --gpus existed
+    source "${OUT}.launch.env"  # TASK POLICY DATA SEED STEPS BATCH GPUS FT PUSH MODE JOB DATA_SHA WHO LAUNCH_COMMIT CMD_JSON
     CKPT_CFG="${OUT}/checkpoints/last/pretrained_model/train_config.json"
     [ -f "${CKPT_CFG}" ] || die "${RESUME} stopped before its first checkpoint: delete ${OUT} and start a new run"
     load_task "${TASK}"
@@ -62,6 +67,8 @@ if [ -n "${RESUME}" ]; then
     RUN=(lerobot-train --config_path="${CKPT_CFG}" --resume=true)
     info "resuming ${JOB} from step $(basename "$(readlink -f "${OUT}/checkpoints/last")")"
 else
+GPUS="${GPUS:-1}"
+[[ "${GPUS}" =~ ^[1-9][0-9]*$ ]] || die "--gpus must be a positive number"
 load_task "${TASK}"
 require_hf
 require_wandb
@@ -137,13 +144,18 @@ LAUNCH_COMMIT="$(git_commit)"
 CMD_JSON="$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1:]))' "${CMD[@]}")"
 mkdir -p "$(dirname "${OUT}")"
 # Everything --resume needs to finish this run the same way (beside OUT: lerobot-train refuses an existing OUT).
-for v in TASK POLICY DATA SEED STEPS BATCH FT PUSH MODE JOB DATA_SHA WHO LAUNCH_COMMIT CMD_JSON; do
+for v in TASK POLICY DATA SEED STEPS BATCH GPUS FT PUSH MODE JOB DATA_SHA WHO LAUNCH_COMMIT CMD_JSON; do
     printf '%s=%q\n' "${v}" "${!v}"
 done > "${OUT}.launch.env"
 RUN=("${CMD[@]}")
 info "job ${JOB}"
 fi
 
+if [ "${GPUS}" -gt 1 ]; then
+    # Same arguments, one process per GPU (lerobot-train is accelerate-aware).
+    RUN=(accelerate launch --multi_gpu --num_machines=1 --num_processes="${GPUS}" --mixed_precision=no
+         --dynamo_backend=no -m lerobot.scripts.lerobot_train "${RUN[@]:1}")
+fi
 printf '%q ' "${RUN[@]}"; echo
 uv run --quiet "${RUN[@]}"
 
@@ -154,7 +166,8 @@ json.dump({
     "job_name": "${JOB}", "task": "${TASK_SLUG}", "task_id": "${TASK_ID}", "policy": "${POLICY}",
     "dataset_repo": "${DATASET_REPO}", "dataset_version": "${DATA}", "dataset_sha": "${DATA_SHA}",
     "git_commit": "${LAUNCH_COMMIT}", "mode": "${MODE}", "finetune_from": "${FT}", "seed": ${SEED},
-    "steps": ${STEPS}, "batch_size": ${BATCH}, "who": "${WHO}",
+    "steps": ${STEPS}, "batch_size": ${BATCH}, "gpus": ${GPUS}, "effective_batch_size": ${BATCH} * ${GPUS},
+    "who": "${WHO}",
     "policy_repo": "${HF_ORG}/${JOB}" if ${PUSH} else None,
     "command": ${CMD_JSON},
 }, open(sys.argv[1] + "/exp_manifest.json", "w"), indent=2)
