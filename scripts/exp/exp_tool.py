@@ -561,6 +561,26 @@ def eval_sections(label: str) -> tuple[str, str]:
     return f"eval_h{m.group(2)}/{m.group(1)}", f"eval_stress_h{m.group(2)}/{m.group(1)}"
 
 
+def video_title(video: Path, rollout_log: Path) -> tuple[str, str]:
+    """W&B key and caption of an episode video (episode_<n>_<status>.mp4): the outcome and, for a failure, its
+    reason, e.g. ("ep030_failed_dropped", "episode 30: failed (dropped), fork lifted, knife lifted")."""
+    parts = video.stem.split("_")
+    if len(parts) < 3 or not parts[1].isdigit():
+        return video.stem, video.stem
+    ep, status = int(parts[1]), "_".join(parts[2:])
+    _, episodes = _eval_report_module().read_log(rollout_log)
+    m = next((e.get("metrics") or {} for e in episodes if e.get("episode") == ep), {})
+    reason = m.get("failure_reason")
+    name = f"ep{ep:03d}_{status}" + (f"_{reason}" if reason else "")
+    caption = f"episode {ep}: {status}" + (f" ({reason})" if reason else "")
+    objects = m.get("objects") or {}
+    states = [f"{o} " + ("placed" if s.get("placed") else "lifted" if s.get("lifted") else "not lifted")
+              for o, s in sorted(objects.items())]
+    if m.get("time_to_success_s") is not None:
+        states.append(f"{m['time_to_success_s']:.1f} s")
+    return name, caption + (", " + ", ".join(states) if states else "")
+
+
 def cmd_wandb_eval(a) -> None:
     import wandb
 
@@ -596,12 +616,13 @@ def cmd_wandb_eval(a) -> None:
             data[f"{official}/figures/{Path(fig).stem}"] = wandb.Image(fig)
     # Videos: one per failure reason and 1-2 successes when the log has metrics, else failures and successes mixed.
     er = _eval_report_module()
-    videos = [(official, v) for v in (er.failure_videos(Path(a.rollout_log), a.videos_dir)
-                                      or pick_videos(a.videos_dir, a.max_videos))]
+    videos = [(official, a.rollout_log, v) for v in (er.failure_videos(Path(a.rollout_log), a.videos_dir)
+                                                     or pick_videos(a.videos_dir, a.max_videos))]
     if a.stress_log:
-        videos += [(stress, v) for v in er.failure_videos(Path(a.stress_log), a.stress_videos_dir)]
-    for section, vid in videos:
-        data[f"{section}/videos/{vid.stem}"] = wandb.Video(str(vid), format="mp4")
+        videos += [(stress, a.stress_log, v) for v in er.failure_videos(Path(a.stress_log), a.stress_videos_dir)]
+    for section, log, vid in videos:
+        name, caption = video_title(vid, Path(log))
+        data[f"{section}/videos/{name}"] = wandb.Video(str(vid), caption=caption, format="mp4")
 
     summary = {f"{official}/success_rate": counts["success_rate"], f"{official}/runs": counts["runs"],
                f"{official}/seed": counts["seed"], f"{official}/action_horizon": h_off,

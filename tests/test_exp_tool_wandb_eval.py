@@ -101,3 +101,19 @@ def test_metrics_rows(exp_tool):
     rows = exp_tool.metrics_rows({"all": col, "beyond coverage": {"episodes": 0}, "x": None}, 25)
     assert rows == [["all", 30, 19, 0.633, 0.455, 0.781, 3.03, 0.9, 6.3, 28.3, 2, 8, 0, 0, 1, 25]]
     assert len(rows[0]) == len(exp_tool.METRICS_COLUMNS)
+
+
+def test_video_title(exp_tool, tmp_path):
+    rows = [{"type": "header"},
+            {"type": "episode", "episode": 30, "status": "failed",
+             "metrics": {"failure_reason": "dropped", "objects": {"fork": {"lifted": True, "placed": False},
+                                                                  "knife": {"lifted": False, "placed": False}}}},
+            {"type": "episode", "episode": 1, "status": "succeeded",
+             "metrics": {"failure_reason": None, "time_to_success_s": 23.05,
+                         "objects": {"fork": {"lifted": True, "placed": True}}}}]
+    log = tmp_path / "rollout.jsonl"
+    log.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    assert exp_tool.video_title(Path("episode_030_failed.mp4"), log) == (
+        "ep030_failed_dropped", "episode 30: failed (dropped), fork lifted, knife not lifted")
+    assert exp_tool.video_title(Path("episode_001_succeeded.mp4"), log) == (
+        "ep001_succeeded", "episode 1: succeeded, fork placed, 23.1 s")
