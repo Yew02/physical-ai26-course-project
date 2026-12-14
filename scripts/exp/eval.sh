@@ -19,7 +19,8 @@
 #   --no-wandb        write the results locally only (for trying the evaluation code; also allows
 #                     uncommitted code, since nothing is published)
 #   --reuse DIR       skip the rollout(s) and redo the compare / report / W&B steps of an earlier eval output folder
-#   -- <args>         passed to scripts/rollout.py unchanged
+#   -- <args>         passed to scripts/rollout.py unchanged. --policy_action_horizon=N (not the checkpoint's own
+#                     n_action_steps) labels the results _hN and logs them to the W&B sections eval_hN/, eval_stress_hN/
 #
 # The rollout uses EVAL_FILE unchanged (course evaluation). The compare step uses the filled-in specs in
 # SPEC_DIR and the store of the exact dataset version the run was trained on. Every episode gets metrics
@@ -81,9 +82,16 @@ fi
 POLICY_TYPE="$(exp_tool policy-type --checkpoint "${CK}")"
 DATA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dataset_version"])' "${MANIFEST}")"
 LABEL="${CKPT}_seed${SEED}_n${ROUNDS}"
-# A changed action horizon is a different deployment of the checkpoint: keep its results apart.
+# A changed action horizon is a different deployment of the checkpoint: keep its results apart (label
+# suffix _hN, W&B sections eval_hN/ and eval_stress_hN/). The checkpoint's own n_action_steps is the
+# default deployment (eval/): asking for that same value would only duplicate it.
+DEF_H="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("n_action_steps", ""))' "${CK}/config.json")"
 for a in "${EXTRA[@]+"${EXTRA[@]}"}"; do
-    [[ "${a}" =~ ^--policy_action_horizon=([0-9]+)$ ]] && LABEL="${LABEL}_h${BASH_REMATCH[1]}"
+    if [[ "${a}" =~ ^--policy_action_horizon=([0-9]+)$ ]]; then
+        [ "${BASH_REMATCH[1]}" != "${DEF_H}" ] \
+            || die "--policy_action_horizon=${DEF_H} is the checkpoint's own n_action_steps: run without it (results in eval/)"
+        LABEL="${LABEL}_h${BASH_REMATCH[1]}"
+    fi
 done
 # Headless rollout: no real-time limit unless the caller sets one (the simulation is the same).
 STEP_HZ=()

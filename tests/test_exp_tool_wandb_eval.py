@@ -77,3 +77,11 @@ def test_pick_videos_mixes_failures_and_successes(exp_tool, tmp_path):
     assert exp_tool.pick_videos(str(tmp_path), 0) == []
     assert exp_tool.pick_videos(str(tmp_path / "missing"), 6) == []
     assert exp_tool.pick_videos(None, 6) == []
+
+
+def test_action_horizon_from_rollout_out(exp_tool, tmp_path):
+    log = _write_log(tmp_path / "rollout.jsonl")
+    assert exp_tool.action_horizon(log) is None  # no rollout.out
+    (tmp_path / "rollout.out").write_text(
+        "Local LeRobot policy is ready.\n[SyncPolicy] chunk_size=100, n_action_steps=50\n")
+    assert exp_tool.action_horizon(log) == 50

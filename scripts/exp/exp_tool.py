@@ -522,6 +522,15 @@ def cmd_eval_report(a) -> None:
     print((Path(a.out) / "report.txt").read_text(), end="")
 
 
+def action_horizon(rollout_log: Path) -> int | None:
+    """n_action_steps that rollout.py used, from the rollout.out beside the log ("[SyncPolicy] ... n_action_steps=N")."""
+    out = rollout_log.with_name("rollout.out")
+    if not out.exists():
+        return None
+    m = re.search(r"\[SyncPolicy\].*?\bn_action_steps=(\d+)", out.read_text(errors="replace"))
+    return int(m.group(1)) if m else None
+
+
 def cmd_wandb_eval(a) -> None:
     import wandb
 
@@ -564,6 +573,11 @@ def cmd_wandb_eval(a) -> None:
     if stress_counts is not None:
         numbers[f"{stress}/success_rate"] = stress_counts["success_rate"]
         numbers[f"{stress}/runs"] = stress_counts["runs"]
+    # Actions executed per inference, as rollout.py reported it (the checkpoint's or the override).
+    for prefix, log in ((f"{official}/{label}", a.rollout_log), (stress, a.stress_log)):
+        h = action_horizon(Path(log)) if log else None
+        if h is not None:
+            numbers[f"{prefix}/action_horizon"] = h
     numbers = {k: v for k, v in numbers.items() if v is not None}
     # Text: W&B shows it in the run's Overview (summary), not in charts.
     texts = {f"{official}/{label}/git_commit": a.git_commit,  # the evaluating code; can differ from the training commit
