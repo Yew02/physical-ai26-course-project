@@ -19,8 +19,7 @@
 #   --no-wandb        write the results locally only (for trying the evaluation code; also allows
 #                     uncommitted code, since nothing is published)
 #   --reuse DIR       skip the rollout(s) and redo the compare / report / W&B steps of an earlier eval output folder
-#   -- <args>         passed to scripts/rollout.py unchanged. With --policy_action_horizon=N the label gets
-#                     the suffix _hN and the results stay local (an ablation, not the checkpoint's result)
+#   -- <args>         passed to scripts/rollout.py unchanged
 #
 # The rollout uses EVAL_FILE unchanged (course evaluation). The compare step uses the filled-in specs in
 # SPEC_DIR and the store of the exact dataset version the run was trained on. Every episode gets metrics
@@ -53,11 +52,6 @@ done
 load_task "${TASK}"
 require_hf
 [ -n "${RUN}" ] || die "--run <job name> is required"
-# W&B holds the checkpoint's official deployment only. Another action horizon is an ablation: local results.
-if [[ " ${EXTRA[*]+"${EXTRA[*]}"} " == *" --policy_action_horizon="* ]] && [ "${WANDB}" = 1 ]; then
-    info "--policy_action_horizon is an ablation: results stay in outputs/eval, not in W&B"
-    WANDB=0
-fi
 if [ "${WANDB}" = 1 ]; then
     require_wandb
     # The results go into W&B with the commit that produced them: no uncommitted or unpushed code.
