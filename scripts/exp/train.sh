@@ -71,13 +71,19 @@ require_pushed
 
 # Per-policy presets (docs/lerobot_training.md §4, 24 GB GPU).
 PRESET=()
+# Inputs of the dataset (front + wrist camera, 9-D state) for presets that start from a pretrained base.
+FEATURES='{"observation.state":{"type":"STATE","shape":[9]},"observation.images.front":{"type":"VISUAL","shape":[3,480,640]},"observation.images.wrist":{"type":"VISUAL","shape":[3,480,640]}}'
 case "${POLICY}" in
     act)       PRESET=(--policy.type=act --policy.chunk_size=100 --policy.n_action_steps=100); DEF_BATCH=8 ;;
     diffusion) PRESET=(--policy.type=diffusion); DEF_BATCH=8 ;;
-    smolvla)   PRESET=(--policy.type=smolvla); DEF_BATCH=8 ;;
+    smolvla)
+        # Fine-tune the pretrained base: --policy.type=smolvla alone builds a random,
+        # frozen VLM (load_vlm_weights=false). The base expects camera1..3, so the
+        # inputs are redefined as this repository's cameras.
+        PRESET=(--policy.path=lerobot/smolvla_base "--policy.input_features=${FEATURES}")
+        DEF_BATCH=8 ;;
     groot)     PRESET=(--policy.type=groot --policy.tune_diffusion_model=false); DEF_BATCH=8 ;;
     xvla)
-        FEATURES='{"observation.state":{"type":"STATE","shape":[9]},"observation.images.front":{"type":"VISUAL","shape":[3,480,640]},"observation.images.wrist":{"type":"VISUAL","shape":[3,480,640]}}'
         PRESET=(--policy.path=lerobot/xvla-base "--policy.input_features=${FEATURES}" --policy.empty_cameras=1 --policy.action_mode=auto)
         DEF_BATCH=4 ;;
     pi0|pi05) die "${POLICY} needs its own environment (docs/lerobot_training.md); not wrapped yet" ;;

@@ -165,11 +165,18 @@ which does not fit on a 24 GB GPU (an RTX 4090 runs out of memory even with `--b
 
 ### Training SmolVLA
 
+SmolVLA is fine-tuned from the pretrained `lerobot/smolvla_base`. `--policy.type=smolvla` alone
+does not load the pretrained vision-language weights (`load_vlm_weights` is false) and, since only
+the action expert is trained, leaves a randomly initialized backbone frozen. The base model names
+its cameras `camera1` to `camera3`, so the inputs are redefined as this repository's cameras; the
+base's camera names stay in the config but have no data and are skipped.
+
 ```bash
 lerobot-train \
   --dataset.repo_id=${HF_USER}/<repo_name> \
   --dataset.root=datasets/${HF_USER}/<repo_name> \
-  --policy.type=smolvla \
+  --policy.path=lerobot/smolvla_base \
+  '--policy.input_features={"observation.state":{"type":"STATE","shape":[9]},"observation.images.front":{"type":"VISUAL","shape":[3,480,640]},"observation.images.wrist":{"type":"VISUAL","shape":[3,480,640]}}' \
   --policy.device=cuda \
   --policy.push_to_hub=false \
   --output_dir=outputs/train/<job_name> \
@@ -177,7 +184,9 @@ lerobot-train \
   --wandb.enable=true
 ```
 
-The first run downloads the vision-language backbone from the Hugging Face Hub.
+The first run downloads the pretrained model from the Hugging Face Hub. 100 M of its 450 M
+parameters are trained; on an L4 a step takes 0.29 s at batch 8 (3.3 GB), 0.48 s at batch 16
+(5.0 GB) and 1.0 s at batch 32 (8.5 GB).
 
 ### Training X-VLA
 
