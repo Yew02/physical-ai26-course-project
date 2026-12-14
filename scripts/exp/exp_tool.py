@@ -27,7 +27,6 @@ from __future__ import annotations
 import argparse
 import glob
 import json
-import re
 import os
 import random
 import shutil
@@ -531,13 +530,8 @@ def cmd_wandb_eval(a) -> None:
     comp = json.loads(Path(a.compare_json).read_text()) if a.compare_json and Path(a.compare_json).exists() else None
     # Numbers go into the run's history: W&B gives every numeric key a chart panel, which stays empty for a
     # number that is only in the summary. The seed is a number too, so it is logged here.
-    # W&B sections: eval/ (official) and eval_stress/ (stress test). A run with another action horizon
-    # (label ..._h<N>, see eval.sh) gets its own sections eval_h<N>/ and eval_stress_h<N>/.
-    m = re.fullmatch(r"(.+)_h(\d+)", label)
-    official, stress = ("eval", "eval_stress") if m is None else (f"eval_h{m.group(2)}", f"eval_stress_h{m.group(2)}")
-    if m is not None:
-        label = m.group(1)
-    stress = f"{stress}/{label}"
+    # W&B sections: eval/<label>/ (official evaluation) and eval_stress/<label>/ (stress test).
+    official, stress = "eval", f"eval_stress/{label}"
     numbers = {f"{official}/{label}/success_rate": counts["success_rate"], f"{official}/{label}/runs": counts["runs"],
                f"{official}/{label}/seed": counts["seed"]}
     for c in (comp or {}).get("comparisons", []):
