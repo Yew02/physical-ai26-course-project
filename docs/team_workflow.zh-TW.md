@@ -223,6 +223,23 @@ scripts/exp/eval.sh --task cutlery_arrangement --run <run 名稱> --rounds 4 --n
 壓力測試的起點在 `exp/stress/cutlery_arrangement.jsonl`（由 `scripts/exp/make_stress_starts.py` 產生）。
 **壓力測試範圍永遠不錄資料進去**，否則就量不到模型的泛化能力。
 
+### 泛化測試（比較不同模型）
+
+80 個固定起點，每個起點只讓**一個**條件超出 v2 的錄製範圍：物體超出 0.5–4 cm（G1）或 4–8 cm（G2）
+（刀 −x、叉 +x、叉 −y）、燈光超出範圍（G3），或刀叉左右對調（G4）。報告裡的每個模型都跑同一份清單：
+
+```bash
+# 新的 run：官方 eval + 泛化測試
+scripts/exp/eval.sh --task cutlery_arrangement --run <run 名稱> --gen --num_envs 4
+# 官方 eval 已經跑過的 run：只跑泛化測試（這台機器上要有那個 eval 資料夾）
+scripts/exp/eval.sh --task cutlery_arrangement --run <run 名稱> --gen --reuse outputs/eval/<run>/<label>_<時間> --num_envs 4
+```
+
+起點在 `exp/generalization/cutlery_arrangement.jsonl`（由 `scripts/exp/make_generalization_starts.py` 產生，
+組別定義在 `CUTLERY_GENERALIZATION`）；第 *k* 行就是第 *k* 個 episode，`beyond` 欄位是它的組別。
+結果在 `outputs/eval/<run>/<label>_<時間>/gen/`（`rollout.jsonl`、每組一行的 `report.txt`、`videos/`），
+以及 W&B 的 `eval_gen/<label>/` 區塊。**這些範圍永遠不錄資料進去。**
+
 ### 怎麼解讀評估結果
 
 | 現象 | 可能原因 | 下一步 |
@@ -243,6 +260,30 @@ scripts/exp/eval.sh --task cutlery_arrangement --run <run 名稱> --rounds 4 --n
   並加上 `eval/.../success_rate` 欄位。
 - run 的 config 裡有 `dataset.revision` 和一個 `exp` 區塊（dataset sha、git commit、完整指令）。
 - checkpoint 存在 HF Hub，不存成 W&B artifact。
+
+### W&B 上的評估結果（給組員和 agent 讀取）
+
+每次評估都記在它的訓練 run 裡，每種評估一個區塊：`eval/<label>/`（官方）、`eval_stress/<label>/`、
+`eval_gen/<label>/`（泛化測試），換 action horizon 的則是 `eval_hN/`、`eval_stress_hN/`、`eval_gen_hN/`。
+每個區塊有 `metrics` 表（每組的成功數、95% 區間、階段、失敗原因）、`episodes` 表（每個 episode 一行）和影片。
+
+- **瀏覽：** 每個 run 的已存 view「Evaluation」會顯示全部區塊。有新的評估後重建它：
+  `uv run --no-project --with wandb-workspaces python scripts/exp/wandb_view.py --run-id <run id> --view-url <view 網址>`
+  （其他 run 用 `--name "<新 view 名稱>"`）。不要用「載入再儲存」的方式改 view，那會把表格的排版重設。
+- **抓數字：** summary 裡有 `<區塊>/<label>/success_rate` 和 `/runs`；每個 episode 的原始紀錄是 run 的檔案，
+  例如 `<label>_<時間>/gen/rollout.jsonl` 和 `<label>_<時間>/gen/report.json`：
+
+```python
+import json, wandb
+run = wandb.Api().run("phy-ai-11/cutlery-arrangement/<run id>")
+print(run.summary["eval_gen/last_seed42_n50/success_rate"])
+f = next(f for f in run.files() if f.name.endswith("gen/rollout.jsonl"))
+f.download(root="wandb_files", replace=True)
+episodes = [r for r in map(json.loads, open(f"wandb_files/{f.name}")) if r.get("type") == "episode"]
+```
+
+每個 episode 有 `status`、`factors`（起點位置、燈光）、`instruction` 和 `metrics`（階段、失敗原因、
+每個物體的最終距離）。泛化測試中，第 *k* 個 episode 的組別是起點清單第 *k* 行的 `beyond` 欄位。
 
 ## 10. 新增任務（Advanced Level）
 

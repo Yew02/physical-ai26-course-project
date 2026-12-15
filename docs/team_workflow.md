@@ -244,6 +244,24 @@ scripts/exp/eval.sh --task cutlery_arrangement --run <run name> --rounds 4 --no-
 The stress-test starts are in `exp/stress/cutlery_arrangement.jsonl` (`scripts/exp/make_stress_starts.py`).
 **Never record data in the stress-test range**: it would no longer measure how the model generalizes.
 
+### Generalization test (compare policies)
+
+A fixed list of 80 starts, each moving **one** condition beyond the v2 recording range: an object 0.5–4 cm
+(G1) or 4–8 cm (G2) beyond it (knife −x, fork +x, fork −y), lighting outside it (G3), or knife and fork
+swapped (G4). Every policy in the report is run on the same list:
+
+```bash
+# A new run: official eval + generalization test
+scripts/exp/eval.sh --task cutlery_arrangement --run <run name> --gen --num_envs 4
+# A run whose official eval is done: only the test (needs that eval folder on this machine)
+scripts/exp/eval.sh --task cutlery_arrangement --run <run name> --gen --reuse outputs/eval/<run>/<label>_<time> --num_envs 4
+```
+
+The starts are `exp/generalization/cutlery_arrangement.jsonl` (`scripts/exp/make_generalization_starts.py`,
+groups in `CUTLERY_GENERALIZATION`); line *k* is episode *k*, and its `beyond` field names the group.
+Results: `outputs/eval/<run>/<label>_<time>/gen/` (`rollout.jsonl`, `report.txt` with one line per group,
+`videos/`) and the W&B section `eval_gen/<label>/`. **Never record data in these ranges.**
+
 ### Reading evaluation results
 
 | Symptom | Likely cause | Next step |
@@ -264,6 +282,32 @@ The stress-test starts are in `exp/stress/cutlery_arrangement.jsonl` (`scripts/e
   `who:<name>`, and add the column `eval/.../success_rate`.
 - The run config contains `dataset.revision` and an `exp` block (dataset sha, git commit, command).
 - Checkpoints are stored on the HF Hub, not as W&B artifacts.
+
+### Evaluation results on W&B (for people and agents)
+
+Each evaluation is logged into its training run, one section per kind: `eval/<label>/` (official),
+`eval_stress/<label>/`, `eval_gen/<label>/` (generalization test), and `eval_hN/`, `eval_stress_hN/`, `eval_gen_hN/`
+for another action horizon. Each section has a `metrics` table (per group: successes, 95% interval, stage,
+failure reasons), an `episodes` table (one row per episode) and videos.
+
+- **Browse:** the saved view "Evaluation" of a run shows all of them. Rebuild it after a new evaluation:
+  `uv run --no-project --with wandb-workspaces python scripts/exp/wandb_view.py --run-id <run id> --view-url <view url>`
+  (or `--name "<new view>"` for another run). Never edit a view by loading and saving it: that resets the table layouts.
+- **Fetch the numbers:** the summary has `<section>/<label>/success_rate` and `/runs`; the raw per-episode logs
+  are run files, e.g. `<label>_<time>/gen/rollout.jsonl` and `<label>_<time>/gen/report.json`:
+
+```python
+import json, wandb
+run = wandb.Api().run("phy-ai-11/cutlery-arrangement/<run id>")
+print(run.summary["eval_gen/last_seed42_n50/success_rate"])
+f = next(f for f in run.files() if f.name.endswith("gen/rollout.jsonl"))
+f.download(root="wandb_files", replace=True)
+episodes = [r for r in map(json.loads, open(f"wandb_files/{f.name}")) if r.get("type") == "episode"]
+```
+
+Each episode row has `status`, `factors` (start positions, lighting), `instruction` and `metrics` (stage,
+failure reason, final distance per object). For the generalization test, the group of episode *k* is the
+`beyond` field of line *k* of the start list.
 
 ## 10. Adding a task (Advanced Level)
 
