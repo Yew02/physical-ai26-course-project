@@ -325,3 +325,28 @@ failure reason, final distance per object). For the generalization test, the gro
 - Episode counts per collection method: the "Episodes per collection method" table in the card of
   the final version.
 - Commit hashes of datasets and checkpoints: dataset cards and `exp_manifest.json`.
+
+## 12. Editing the report
+
+The report is LaTeX in `report/` on the branch `v2-train`. Each part has its own files, so people
+rarely edit the same lines:
+
+| Part | Files | Who |
+|---|---|---|
+| Entry Level, ACT, overall structure | `report/main.tex` | one maintainer |
+| Diffusion Policy | `report/diffusion/*.tex` (see its `README.md`) | Diffusion owner |
+| Advanced Level task | `report/advanced/*.tex` (see its `README.md`) | Advanced owner |
+| Figures | `report/figures/` (Advanced: `adv_` prefix), plots made by `report/scripts/make_figures.py` | whoever adds them |
+
+1. Branch from `v2-train`: `git switch v2-train && git pull && git switch -c report/<part>`.
+2. Edit only your files. Text in `\todo{...}` shows in red; replace it or delete it.
+   If you need a change in `main.tex`, ask the maintainer or say so in the pull request.
+3. Push and open a pull request into `v2-train`. GitHub Actions ("Report PDF") compiles the report
+   for every push that touches `report/`; download the PDF from the run's page under Artifacts
+   (`report-pdf`). The run also prints the page count and the number of TODOs left.
+4. To build locally (optional): `latexmk -pdf main.tex` in `report/` (TeX Live or MiKTeX).
+   `main.pdf` and the build files are not committed.
+
+Limits: English, at most **15 pages** including references and appendices; submitted as
+`<group-id>_cp_report.pdf` on E3. Numbers in the report must come from `outputs/eval/.../report.md`
+or the W&B project, not be copied by hand from chat.

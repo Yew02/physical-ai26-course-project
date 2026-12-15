@@ -1,0 +1,10 @@
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+figures/*.png.bak
+backup/
+main.pdf
+build.log

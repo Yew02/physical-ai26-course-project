@@ -1,0 +1,30 @@
+% ---- Advanced Level: Data Collection (spec 6.3, item 2) ----
+\subsection{\advtag{} Data collection: changes compared with the Entry Level}\label{sec:adv-data}
+In order to collect the data, we modified the script from the entry level to move over to the marker, rotate
+the gripper to match the angle of the marker, go down and grab the marker and then lift it over to the tray
+while rotating it and put it down. In our first version it dropped the marker quite hard into the tray at the
+end, so we changed it to lower the marker slowly before letting go.
+
+We split the data collection into two rounds. The first round only has the marker rotated up to $20^\circ$ in
+either direction, in order to see how well the policy generalises on this limited data: out of 40 attempts, 39
+were successful and saved. For the second round we recorded 40 more attempts with the full $\pm90^\circ$, where
+again 39 were saved, and added them to the first round.
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+Dataset & Attempts & Saved & State machine & Teleoperation & Marker rotation \\
+\midrule
+Round 1 & 40 & 39 & 39 (100\%) & 0 & $\pm20^\circ$ \\
+Round 1 + 2 & 80 & 78 & 78 (100\%) & 0 & $\pm90^\circ$ (round 2) \\
+\bottomrule
+\end{tabular}
+\caption{\advtag{} Collected data. \todo{confirm the method split; Hugging Face repo and revision of each round.}}
+\label{tab:adv-data}
+\end{table}
+
+\todo{State machine: file name, the rotation-handling steps (gripper yaw from the marker's angle, the shorter
+of the two equivalent yaws?), lowering duration, and the lighting range used while recording.}
+\todo{Visualization of the collected data with the provided tool (e.g.\ preview frames or the dataset
+visualizer).}

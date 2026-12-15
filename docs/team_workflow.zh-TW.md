@@ -300,3 +300,25 @@ episodes = [r for r in map(json.loads, open(f"wandb_files/{f.name}")) if r.get("
   專案進行期間它們是私人的（`exp/config.env` 裡的 `HF_PRIVATE=1`）。
 - 各錄製方法的 episode 數：最終版本 dataset card 裡的「Episodes per collection method」表格。
 - dataset 和 checkpoint 的 commit hash：在 dataset card 和 `exp_manifest.json` 裡。
+
+## 12. 編輯報告
+
+報告是 `v2-train` 分支上 `report/` 裡的 LaTeX。每個部分各有自己的檔案，大家很少會改到同一行：
+
+| 部分 | 檔案 | 負責人 |
+|---|---|---|
+| Entry Level、ACT、整體架構 | `report/main.tex` | 一位維護者 |
+| Diffusion Policy | `report/diffusion/*.tex`（見該資料夾的 `README.md`） | Diffusion 負責人 |
+| Advanced Level 任務 | `report/advanced/*.tex`（見該資料夾的 `README.md`） | Advanced 負責人 |
+| 圖 | `report/figures/`（Advanced 的圖加 `adv_` 前綴），統計圖由 `report/scripts/make_figures.py` 產生 | 加圖的人 |
+
+1. 從 `v2-train` 開分支：`git switch v2-train && git pull && git switch -c report/<part>`。
+2. 只改自己的檔案。`\todo{...}` 會顯示成紅字，請換成內容或刪掉。
+   需要改 `main.tex` 時，請找維護者，或在 pull request 裡說明。
+3. push 後開 pull request 到 `v2-train`。只要 push 有動到 `report/`，GitHub Actions（「Report PDF」）
+   就會編譯報告；PDF 在該次執行頁面的 Artifacts（`report-pdf`）下載。執行結果也會印出頁數和剩下的 TODO 數量。
+4. 想在本機編譯（非必要）：在 `report/` 執行 `latexmk -pdf main.tex`（TeX Live 或 MiKTeX）。
+   `main.pdf` 和編譯產生的檔案不會 commit。
+
+限制：英文，含參考文獻和附錄最多 **15 頁**；以 `<group-id>_cp_report.pdf` 上傳到 E3。
+報告裡的數字要來自 `outputs/eval/.../report.md` 或 W&B 專案，不要從聊天紀錄手抄。

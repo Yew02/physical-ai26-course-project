@@ -1,0 +1,62 @@
+% ---- Advanced Level: Performance Evaluation (spec 6.3, item 4, "(Advanced) Performance Evaluation") ----
+\subsection{\advtag{} Performance evaluation}\label{sec:adv-eval}
+\paragraph{Evaluation criteria and configuration.} For testing, we made our own evaluation file where the
+marker can be turned up to $90^\circ$ in either direction and the lighting varies like in the entry level
+evaluation, with a fixed seed, so both models were tested on the exact same 60 starting positions. An episode
+succeeds when the marker lies in the tray within $15^\circ$ of the tray's direction (Section~\ref{sec:adv-task}).
+\todo{Evaluation file name, seed, position and lighting ranges, episode time limit, number of parallel envs.}
+\todo{Rationale: why $\pm90^\circ$, why $15^\circ$ tolerance, why 60 episodes.}
+
+\paragraph{Verification tool extension.} To see whether we had enough data, we added a check to the verifier
+that also checks rotation, on top of the existing position check. For this, we save the starting angle of the
+marker in every recorded episode and every test episode. The check counts how many episodes start in each
+$30^\circ$ segment from $-90^\circ$ to $90^\circ$ and marks a segment as a gap if it has fewer than 5; for the
+test logs it also gives the success rate per segment.
+\todo{Which files were extended (ontology / spec / SHACL / SPARQL / Python), and the spec file used.}
+
+\paragraph{Results.} After the first round, the check showed that 4 of the 6 segments had no episodes at all.
+After adding round 2, only the segment from $-60^\circ$ to $-30^\circ$ was still under the limit, with 4
+episodes.
+
+After only training on the round 1 dataset, the results were not very impressive, which we somewhat expected.
+The robot succeeded in 16 of the 60 test episodes, and even in the two middle segments, where all of the round
+1 data was, it only succeeded in 7 of 19 (Table~\ref{tab:adv-results}). When the marker was turned between
+$-90^\circ$ and $-60^\circ$, it did not succeed a single time out of 11.
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabular}{lcc}
+\toprule
+Start rotation (degrees) & Round 1 & Both rounds \\
+\midrule
+$-90$ to $-60$ & 0/11 & 10/11 \\
+$-60$ to $-30$ & 3/10 & 9/10 \\
+$-30$ to $0$ & 3/10 & 7/10 \\
+$0$ to $30$ & 4/9 & 7/9 \\
+$30$ to $60$ & 4/11 & 8/11 \\
+$60$ to $90$ & 2/9 & 7/9 \\
+\midrule
+Total & 16/60 & 48/60 \\
+\bottomrule
+\end{tabular}
+\caption{\advtag{} Successful test episodes out of the test episodes in each segment of the marker's starting
+rotation.}
+\label{tab:adv-results}
+\end{table}
+
+When we then also included the round 2 dataset, every one of the $30^\circ$ segments had between 70 and 91\%
+success, and 48 of the 60 test episodes succeeded in total. The segment from $-60^\circ$ to $-30^\circ$ even
+reached 9 out of 10, although it only had 4 episodes in the data and was marked as a gap by the check, so the
+limit of 5 might be a bit too strict.
+
+One explanation for the overall improvement could be that during round 2 we also doubled the amount of data, so
+there was simply more data to train on, not just more varied data. The two middle segments, which already had
+data in round 1, also went up from 7 of 19 to 14 of 19, so at least part of the improvement comes from this.
+Most of the outer segments went up more than that, but with only around 10 test episodes in each segment, the
+numbers for a single segment are quite uncertain.
+
+\todo{Coverage figures from the extended check (episodes per segment, round 1 vs both rounds).}
+\todo{Failure analysis of the 12 failed episodes (grasp missed, wrong angle, marker not in tray, timeout) and
+1--2 screenshots.}
+\todo{Optional control that separates ``more data'' from ``more varied data'': e.g.\ round 1 recorded twice as
+long ($\pm20^\circ$, 78 episodes), if time allows; otherwise keep it as a limitation.}
