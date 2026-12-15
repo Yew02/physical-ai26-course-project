@@ -202,3 +202,56 @@ def stress_starts(cfg: StressConfig = CUTLERY_STRESS, seed: int = 0, max_tries: 
         if made < count:
             raise RuntimeError(f"only {made} of {count} usable starts for '{condition}'")
     return starts
+
+
+# --- generalization test ------------------------------------------------------------------------------
+
+# Groups of the generalization test (report Section "Generalization test"): name -> (kind, starts, args).
+# Each start changes one condition beyond the recording range and keeps everything else inside it.
+#   "pos":   one object in the strip from args[2] to args[3] m beyond side args[1] of its range
+#   "light": lighting outside the recorded range
+#   "swap":  knife and fork exchange x ranges (knife right of the fork), each keeps its own y band
+CUTLERY_GENERALIZATION: dict[str, tuple[str, int, tuple]] = {
+    "G1 near: knife -x": ("pos", 10, ("knife", "-x", 0.005, 0.04)),
+    "G1 near: fork +x": ("pos", 10, ("fork", "+x", 0.005, 0.04)),
+    "G1 near: fork -y": ("pos", 10, ("fork", "-y", 0.005, 0.04)),
+    "G2 far: knife -x": ("pos", 10, ("knife", "-x", 0.04, 0.08)),
+    "G2 far: fork +x": ("pos", 10, ("fork", "+x", 0.04, 0.08)),
+    "G2 far: fork -y": ("pos", 10, ("fork", "-y", 0.04, 0.08)),
+    "G3 light": ("light", 10, ()),
+    "G4 swap": ("swap", 10, ()),
+}
+
+
+def generalization_starts(cfg: StressConfig = CUTLERY_STRESS, groups=None, seed: int = 0,
+                          max_tries: int = 100000) -> list[dict]:
+    """The generalization-test starts, ``groups`` (default ``CUTLERY_GENERALIZATION``) in order; unusable
+    starts (``start_problems``) are drawn again. Raises if a group cannot be filled."""
+    groups = CUTLERY_GENERALIZATION if groups is None else groups
+    rng = random.Random(seed)
+    (i_rec, t_rec), (i_out, t_out) = cfg.light_record, cfg.light_beyond
+    starts = []
+    for name, (kind, count, args) in groups.items():
+        made = 0
+        for _ in range(max_tries):
+            if made == count:
+                break
+            pos = {o: _uniform(rng, box) for o, box in cfg.record.items()}
+            light = [round(rng.uniform(*i_rec)), round(rng.uniform(*t_rec))]
+            if kind == "pos":
+                obj, side, gap, widen = args
+                pos[obj] = _uniform(rng, _strip(cfg.record[obj], side, widen, gap))
+            elif kind == "light":
+                light = [round(rng.uniform(*rng.choice(i_out))), round(rng.uniform(*rng.choice(t_out)))]
+            elif kind == "swap":
+                (kx0, kx1, ky0, ky1), (fx0, fx1, fy0, fy1) = cfg.record["knife"], cfg.record["fork"]
+                pos = {"knife": _uniform(rng, (fx0, fx1, ky0, ky1)), "fork": _uniform(rng, (kx0, kx1, fy0, fy1))}
+            else:
+                raise ValueError(f"unknown group kind {kind!r}")
+            start = {"object_position": pos, "lighting": {cfg.light: light}, "beyond": name}
+            if not start_problems(start, cfg):
+                starts.append(start)
+                made += 1
+        if made < count:
+            raise RuntimeError(f"{name}: only {made} of {count} usable starts in {max_tries} tries")
+    return starts

@@ -1,0 +1,30 @@
+% ---- Diffusion Policy: numbers used in the tables of main.tex ----
+% Replace each \todo{} with the value. Keep the format of the ACT column next to it
+% (e.g. "49/50" in the evaluation tables). Delete nothing: main.tex uses every macro.
+
+% Table "Training configurations" (tab:hparams)
+\newcommand{\dpSteps}{\todo{}}        % e.g. 100\,000
+\newcommand{\dpBatch}{\todo{}}
+\newcommand{\dpOptim}{\todo{}}        % e.g. AdamW, lr $10^{-4}$, weight decay $10^{-6}$
+\newcommand{\dpSched}{\todo{}}        % e.g. cosine, 500 warm-up steps
+\newcommand{\dpLoss}{\todo{noise-prediction MSE}}
+\newcommand{\dpChunk}{\todo{}}        % horizon / n_action_steps
+\newcommand{\dpSeed}{\todo{}}
+\newcommand{\dpGPU}{\todo{}}          % e.g. 1 $\times$ L4, $\approx$8\,h
+
+% Table "Official evaluation" (tab:main)
+\newcommand{\dpEvalSteps}{\todo{steps}} % checkpoint evaluated, e.g. 100k
+\newcommand{\dpOfficial}{\todo{}}     % e.g. 45/50 (90\%)
+\newcommand{\dpOfficialCI}{\todo{}}   % 95% Wilson interval from report.md, e.g. 79--96\%
+\newcommand{\dpOfficialFail}{\todo{}} % failure reasons, e.g. 3 never grasped, 2 imprecise
+
+% Table "Generalization test" (tab:gentest), from <eval dir>/gen/report.md
+\newcommand{\dpGenControl}{\todo{}}   % = official result, e.g. 45/50
+\newcommand{\dpGenGOne}{\todo{}}      % G1 total /30
+\newcommand{\dpGenGOneSplit}{\todo{}} % knife -x / fork +x / fork -y, e.g. 9 / 6 / 10
+\newcommand{\dpGenGTwo}{\todo{}}      % G2 total /30
+\newcommand{\dpGenGTwoSplit}{\todo{}}
+\newcommand{\dpGenGThree}{\todo{}}    % /10
+\newcommand{\dpGenGFour}{\todo{}}     % /10
+\newcommand{\dpGenGFive}{\todo{}}     % by name / by colour, from the official run
+\newcommand{\dpGenTotal}{\todo{}}     % G1--G4 /80

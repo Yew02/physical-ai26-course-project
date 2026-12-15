@@ -251,3 +251,49 @@ def test_read_starts_rejects_empty_rows(tmp_path):
     p.write_text('{"beyond": "x"}\n')
     with pytest.raises(ValueError):
         es.read_starts(p)
+
+
+# --- generalization-test starts ------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def gen_starts():
+    return es.generalization_starts(es.CUTLERY_STRESS, seed=0)
+
+
+def test_generalization_groups_change_one_condition(gen_starts):
+    cfg = es.CUTLERY_STRESS
+    groups = es.CUTLERY_GENERALIZATION
+    assert len(gen_starts) == sum(n for _, n, _ in groups.values())
+    assert [s["beyond"] for s in gen_starts] == [g for g, (_, n, _) in groups.items() for _ in range(n)]
+    (i_rec, t_rec) = cfg.light_record
+    for s in gen_starts:
+        assert es.start_problems(s, cfg) == []
+        kind, _, args = groups[s["beyond"]]
+        pos = s["object_position"]
+        intensity, temperature = s["lighting"]["rect_light"]
+        light_in = i_rec[0] <= intensity <= i_rec[1] and t_rec[0] <= temperature <= t_rec[1]
+        assert light_in == (kind != "light")
+        if kind == "pos":
+            name, side, gap, widen = args
+            assert _inside(pos[name], es._strip(cfg.record[name], side, widen, gap))
+            other = "fork" if name == "knife" else "knife"
+            assert _inside(pos[other], cfg.record[other])
+        elif kind == "swap":
+            assert pos["knife"][0] > pos["fork"][0]
+            assert not _inside(pos["knife"], cfg.record["knife"]) and not _inside(pos["fork"], cfg.record["fork"])
+        else:
+            assert all(_inside(xy, cfg.record[n]) for n, xy in pos.items())
+
+
+def test_generalization_far_lies_beyond_near():
+    groups = es.CUTLERY_GENERALIZATION
+    near = {args[:2]: args for g, (k, _, args) in groups.items() if g.startswith("G1")}
+    far = {args[:2]: args for g, (k, _, args) in groups.items() if g.startswith("G2")}
+    assert near.keys() == far.keys()
+    for key in near:
+        assert near[key][3] <= far[key][2]  # the far strip starts where the near one ends
+
+
+def test_committed_generalization_list_matches_the_generator(gen_starts):
+    committed = es.read_starts(ROOT / "exp" / "generalization" / "cutlery_arrangement.jsonl")
+    assert committed == json.loads(json.dumps(gen_starts))

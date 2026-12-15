@@ -1,0 +1,7 @@
+% ---- Diffusion Policy: Section 3, model architecture ----
+\paragraph{Diffusion Policy.} As a second policy family we train \textbf{Diffusion Policy}~\cite{dp} from
+LeRobot on the same dataset (v2). It encodes the images with a ResNet-18 and the robot state, and generates a
+chunk of future actions by iterative denoising with a 1-D convolutional U-Net, conditioned on the last
+\todo{n\_obs\_steps} observations. It predicts \todo{horizon} actions and executes \todo{n\_action\_steps}
+of them per inference, with \todo{num\_inference\_steps} denoising steps at test time. Unlike ACT it can
+represent several valid action modes, at the cost of slower inference. \todo{architecture changes, if any.}

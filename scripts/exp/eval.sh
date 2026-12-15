@@ -16,10 +16,14 @@
 #                     range (only for the best 1-2 candidates of a round; see docs/TODO_eval.md)
 #   --stress-starts F use the start list F instead of STRESS_STARTS (e.g. a few of its lines, to try the code)
 #   --stress-only     run only the stress test (the official rollout of an earlier --reuse folder is kept)
+#   --gen             run the generalization test instead: the fixed starts in GEN_STARTS (one condition beyond
+#                     the recording range per start, scripts/exp/make_generalization_starts.py), into <out>/gen,
+#                     W&B section eval_gen/. With --reuse <an earlier eval folder> the official run is not redone.
 #   --no-wandb        write the results locally only (for trying the evaluation code; also allows
 #                     uncommitted code, since nothing is published)
 #   --reuse DIR       skip the rollout(s) and redo the compare / report / W&B steps of an earlier eval output folder
-#   -- <args>         passed to scripts/rollout.py unchanged
+#   -- <args>         passed to scripts/rollout.py unchanged. --policy_action_horizon=N (not the checkpoint's own
+#                     n_action_steps) labels the results _hN and logs them to the W&B sections eval_hN/, eval_stress_hN/
 #
 # The rollout uses EVAL_FILE unchanged (course evaluation). The compare step uses the filled-in specs in
 # SPEC_DIR and the store of the exact dataset version the run was trained on. Every episode gets metrics
@@ -30,6 +34,7 @@ set -euo pipefail
 source "$(dirname "$0")/common.sh"
 
 TASK="" RUN="" CKPT=last ROUNDS="" SEED="" NUM_ENVS=1 VIDEOS="" REUSE="" STRESS=0 STRESS_FILE="" OFFICIAL=1 WANDB=1 EXTRA=()
+GEN=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --task) TASK="$2"; shift 2 ;;
@@ -43,6 +48,7 @@ while [ $# -gt 0 ]; do
         --stress) STRESS=1; shift ;;
         --stress-only) STRESS=1; OFFICIAL=0; shift ;;
         --stress-starts) STRESS=1; STRESS_FILE="$2"; shift 2 ;;
+        --gen) GEN=1; shift ;;
         --no-wandb) WANDB=0; shift ;;
         --) shift; EXTRA=("$@"); break ;;
         -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
@@ -59,6 +65,16 @@ if [ "${WANDB}" = 1 ]; then
     require_pushed
 else
     warn "--no-wandb: results stay in outputs/eval only"
+fi
+# The stress test and the generalization test share one slot (a fixed start list run after the official
+# rollout); they differ in their folder (<out>/stress, <out>/gen) and W&B section (eval_stress/, eval_gen/).
+SET=stress
+if [ "${GEN}" = 1 ]; then
+    [ "${STRESS}" = 0 ] || die "--gen runs on its own: not together with --stress"
+    STRESS=1 SET=gen STRESS_FILE="${GEN_STARTS:-}"
+    [ -n "${STRESS_FILE}" ] && [ -f "${STRESS_FILE}" ] \
+        || die "--gen needs GEN_STARTS in exp/tasks/${TASK}.env pointing to a start list (scripts/exp/make_generalization_starts.py)"
+    [ -z "${REUSE}" ] || OFFICIAL=0
 fi
 if [ "${STRESS}" = 1 ]; then
     STRESS_FILE="${STRESS_FILE:-${STRESS_STARTS:-}}"
@@ -81,6 +97,17 @@ fi
 POLICY_TYPE="$(exp_tool policy-type --checkpoint "${CK}")"
 DATA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dataset_version"])' "${MANIFEST}")"
 LABEL="${CKPT}_seed${SEED}_n${ROUNDS}"
+# A changed action horizon is a different deployment of the checkpoint: keep its results apart (label
+# suffix _hN, W&B sections eval_hN/ and eval_stress_hN/). The checkpoint's own n_action_steps is the
+# default deployment (eval/): asking for that same value would only duplicate it.
+DEF_H="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("n_action_steps", ""))' "${CK}/config.json")"
+for a in "${EXTRA[@]+"${EXTRA[@]}"}"; do
+    if [[ "${a}" =~ ^--policy_action_horizon=([0-9]+)$ ]]; then
+        [ "${BASH_REMATCH[1]}" != "${DEF_H}" ] \
+            || die "--policy_action_horizon=${DEF_H} is the checkpoint's own n_action_steps: run without it (results in eval/)"
+        LABEL="${LABEL}_h${BASH_REMATCH[1]}"
+    fi
+done
 # Headless rollout: no real-time limit unless the caller sets one (the simulation is the same).
 STEP_HZ=()
 [[ " ${EXTRA[*]+"${EXTRA[*]}"} " == *" --step_hz"* ]] || STEP_HZ=(--step_hz 1000)
@@ -117,11 +144,15 @@ if [ -z "${REUSE}" ] && [ "${OFFICIAL}" = 1 ]; then
 fi
 if [ "${STRESS}" = 1 ] && { [ -z "${REUSE}" ] || [ "${OFFICIAL}" = 0 ]; }; then
     N_STRESS="$(grep -c . "${STRESS_FILE}")"
-    info "stress test ${RUN}: ${N_STRESS} fixed starts from ${STRESS_FILE}"
-    run_rollout "${OUT}/stress" "${N_STRESS}" --starts="${STRESS_FILE}"
+    info "${SET} test ${RUN}: ${N_STRESS} fixed starts from ${STRESS_FILE}"
+    run_rollout "${OUT}/${SET}" "${N_STRESS}" --starts="${STRESS_FILE}"
 fi
 STRESS_LOG=""
-[ -f "${OUT}/stress/rollout.jsonl" ] && STRESS_LOG="${OUT}/stress/rollout.jsonl"
+[ -f "${OUT}/${SET}/rollout.jsonl" ] && STRESS_LOG="${OUT}/${SET}/rollout.jsonl"
+# The generalization test keeps its own report (<out>/gen/report.*), so the official folder's report with the
+# stress test is not replaced.
+REPORT_DIR="${OUT}"
+[ "${SET}" = gen ] && REPORT_DIR="${OUT}/gen"
 
 # Compare with the coverage of the dataset version the run was trained on.
 COMPARE_JSON=""
@@ -148,8 +179,9 @@ else
     warn "no filled-in specs in ${SPEC_DIR}: skipping compare (see docs/data_verification.md)"
 fi
 
-# Report: inside / beyond coverage of the official run, and the stress test.
-exp_tool eval-report --rollout-log "${OUT}/rollout.jsonl" --out "${OUT}" --title "${RUN} ${LABEL}" \
+# Report: inside / beyond coverage of the official run, and the stress (or generalization) test.
+mkdir -p "${REPORT_DIR}"
+exp_tool eval-report --rollout-log "${OUT}/rollout.jsonl" --out "${REPORT_DIR}" --title "${RUN} ${LABEL}" \
     ${COMPARE_JSON:+--compare-json "${COMPARE_JSON}"} ${STRESS_LOG:+--stress-log "${STRESS_LOG}"} \
     || warn "eval-report failed (see above); the rollout logs are kept"
 
@@ -157,9 +189,13 @@ if [ "${WANDB}" = 0 ]; then
     info "results in ${OUT} (not logged to W&B: --no-wandb)"
     exit 0
 fi
+# Without a new official rollout (--stress-only, --gen --reuse) only the test's section is logged.
+SKIP_OFFICIAL=()
+[ "${OFFICIAL}" = 1 ] || SKIP_OFFICIAL=(--skip-official)
 exp_tool wandb-eval --manifest "${MANIFEST}" --rollout-log "${OUT}/rollout.jsonl" --git-commit "$(git_commit)" \
-    --entity "${WANDB_ENTITY}" --project "${WANDB_PROJECT}" --label "${LABEL}" \
+    --entity "${WANDB_ENTITY}" --project "${WANDB_PROJECT}" --label "${LABEL}" --stress-section "eval_${SET}" \
     ${COMPARE_JSON:+--compare-json "${COMPARE_JSON}"} ${FIG_DIR:+--figures-dir "${FIG_DIR}"} \
-    --videos-dir "${OUT}/videos" --report-json "${OUT}/report.json" --report-figures-dir "${OUT}/figures" \
-    ${STRESS_LOG:+--stress-log "${STRESS_LOG}" --stress-videos-dir "${OUT}/stress/videos"} | tee "${OUT}/summary.json"
+    --videos-dir "${OUT}/videos" --report-json "${REPORT_DIR}/report.json" --report-figures-dir "${REPORT_DIR}/figures" \
+    ${STRESS_LOG:+--stress-log "${STRESS_LOG}" --stress-videos-dir "${OUT}/${SET}/videos"} \
+    "${SKIP_OFFICIAL[@]+"${SKIP_OFFICIAL[@]}"}" | tee "${REPORT_DIR}/summary.json"
 info "results in ${OUT}"

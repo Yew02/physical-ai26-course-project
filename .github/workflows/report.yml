@@ -1,0 +1,38 @@
+# Builds the course report (report/main.tex) into a PDF on every push or PR that touches report/.
+# Download it from the run's page: Actions -> "Report PDF" -> the run -> Artifacts -> report-pdf.
+name: Report PDF
+
+on:
+  push:
+    paths: ["report/**", ".github/workflows/report.yml"]
+  pull_request:
+    paths: ["report/**", ".github/workflows/report.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile LaTeX
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: main.tex
+          working_directory: report
+          args: -pdf -file-line-error -halt-on-error -interaction=nonstopmode
+      - name: Page count and remaining TODOs
+        if: always()
+        run: |
+          cd report
+          if [ -f main.log ]; then grep -o "Output written on main.pdf ([0-9]* pages" main.log || true; fi
+          echo "TODOs left in the sources: $(grep -o '\\todo{' main.tex advanced/*.tex diffusion/*.tex | wc -l)"
+          pages=$(grep -o "main.pdf ([0-9]* pages" main.log | grep -o "[0-9]*" || echo 0)
+          if [ "$pages" -gt 15 ]; then echo "::warning::Report has $pages pages; the limit is 15."; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-pdf
+          path: |
+            report/main.pdf
+            report/main.log
+          if-no-files-found: warn

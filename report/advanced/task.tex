@@ -1,0 +1,28 @@
+% ---- Advanced Level: Task Description (spec 6.3, item 1) ----
+\subsection{\advtag{} Task and motivation}\label{sec:adv-task}
+For the advanced level, we chose a task where the robot has to pick up a rotated marker and put it into a
+narrow tray. When working with real objects, they are usually not so neatly lined up and organised, so we feel
+that being able to handle rotations will make for a more adaptable, realistic robot. None of the entry tasks
+seem to handle it, so it will also be an interesting challenge that might help us learn something we would not
+otherwise get a chance to do in this course.
+
+The setup is made from the same scene as in the entry level cutlery task, with the same robot and the same
+table. However, here we use a $12\times2$\,cm marker that has to be placed into a $16\times4$\,cm tray. The
+marker starts within 5\,cm of a fixed spot on the table and is turned up to $90^\circ$ in either direction,
+while the tray always stays in the same place, so the marker only fits if the robot lines it up first. For an
+episode to succeed, the marker then has to end up lying in the tray, and it can be turned at most $15^\circ$
+away from the direction of the tray (Fig.~\ref{fig:adv-task}).
+
+\todo{Task name / env id (e.g.\ \texttt{HCIS-MarkerTray-SingleArm-v0}), task text given to the policy, episode
+time limit, and where the marker and tray assets come from (the Entry Level USD files must not be reused; give
+the source or say they were modelled by us).}
+\todo{Success check in code: file and exact conditions (``lying in the tray'': which height / inside test).}
+\todo{Proposal: date it was sent to the TAs and that it was approved.}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.55\linewidth]{adv_marker_start_end.png}
+\caption{\advtag{} Start (top) and end (bottom) of a successful test episode, from the front camera (left) and
+the wrist camera (right).}
+\label{fig:adv-task}
+\end{figure}

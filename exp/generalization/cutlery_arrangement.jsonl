@@ -1,0 +1,80 @@
+{"object_position": {"knife": [6.8674, 3.1303], "fork": [7.0505, 3.0111]}, "lighting": {"rect_light": [5579, 4420]}, "beyond": "G1 near: knife -x"}
+{"object_position": {"knife": [6.8616, 3.1251], "fork": [7.109, 3.0406]}, "lighting": {"rect_light": [3973, 5823]}, "beyond": "G1 near: knife -x"}
+{"object_position": {"knife": [6.8715, 3.1684], "fork": [7.0972, 3.0883]}, "lighting": {"rect_light": [4171, 5719]}, "beyond": "G1 near: knife -x"}
+{"object_position": {"knife": [6.8689, 3.1668], "fork": [7.0658, 2.9817]}, "lighting": {"rect_light": [7038, 4395]}, "beyond": "G1 near: knife -x"}
+{"object_position": {"knife": [6.8467, 3.1568], "fork": [7.1041, 3.0093]}, "lighting": {"rect_light": [4276, 6282]}, "beyond": "G1 near: knife -x"}
+{"object_position": {"knife": [6.8737, 3.1603], "fork": [7.0848, 3.0457]}, "lighting": {"rect_light": [7701, 4961]}, "beyond": "G1 near: knife -x"}
+{"object_position": {"knife": [6.8466, 3.1187], "fork": [7.0716, 3.0262]}, "lighting": {"rect_light": [6030, 3961]}, "beyond": "G1 near: knife -x"}
+{"object_position": {"knife": [6.8485, 3.1731], "fork": [7.0735, 3.0384]}, "lighting": {"rect_light": [6411, 6180]}, "beyond": "G1 near: knife -x"}
+{"object_position": {"knife": [6.8451, 3.1698], "fork": [7.0953, 3.0199]}, "lighting": {"rect_light": [7711, 3202]}, "beyond": "G1 near: knife -x"}
+{"object_position": {"knife": [6.8622, 3.1606], "fork": [7.1092, 3.0441]}, "lighting": {"rect_light": [6764, 2907]}, "beyond": "G1 near: knife -x"}
+{"object_position": {"knife": [6.9491, 3.1391], "fork": [7.1586, 3.0022]}, "lighting": {"rect_light": [2255, 2887]}, "beyond": "G1 near: fork +x"}
+{"object_position": {"knife": [6.8949, 3.1211], "fork": [7.1286, 3.0112]}, "lighting": {"rect_light": [2159, 4502]}, "beyond": "G1 near: fork +x"}
+{"object_position": {"knife": [6.9065, 3.1647], "fork": [7.1285, 3.0986]}, "lighting": {"rect_light": [5525, 2958]}, "beyond": "G1 near: fork +x"}
+{"object_position": {"knife": [6.9039, 3.1359], "fork": [7.1485, 3.096]}, "lighting": {"rect_light": [8429, 3478]}, "beyond": "G1 near: fork +x"}
+{"object_position": {"knife": [6.887, 3.1676], "fork": [7.1405, 3.001]}, "lighting": {"rect_light": [3755, 5187]}, "beyond": "G1 near: fork +x"}
+{"object_position": {"knife": [6.9366, 3.141], "fork": [7.1543, 3.0101]}, "lighting": {"rect_light": [4180, 4229]}, "beyond": "G1 near: fork +x"}
+{"object_position": {"knife": [6.9473, 3.1012], "fork": [7.1334, 3.0944]}, "lighting": {"rect_light": [2320, 3924]}, "beyond": "G1 near: fork +x"}
+{"object_position": {"knife": [6.9223, 3.1288], "fork": [7.15, 3.0266]}, "lighting": {"rect_light": [6436, 5284]}, "beyond": "G1 near: fork +x"}
+{"object_position": {"knife": [6.9297, 3.1651], "fork": [7.1473, 3.0254]}, "lighting": {"rect_light": [4341, 3758]}, "beyond": "G1 near: fork +x"}
+{"object_position": {"knife": [6.9851, 3.1568], "fork": [7.1482, 2.9856]}, "lighting": {"rect_light": [6913, 4473]}, "beyond": "G1 near: fork +x"}
+{"object_position": {"knife": [6.9334, 3.1259], "fork": [7.0907, 2.9709]}, "lighting": {"rect_light": [5411, 5046]}, "beyond": "G1 near: fork -y"}
+{"object_position": {"knife": [6.9393, 3.1312], "fork": [7.0226, 2.975]}, "lighting": {"rect_light": [8125, 6050]}, "beyond": "G1 near: fork -y"}
+{"object_position": {"knife": [6.956, 3.1083], "fork": [7.0379, 2.9475]}, "lighting": {"rect_light": [4813, 5514]}, "beyond": "G1 near: fork -y"}
+{"object_position": {"knife": [6.9661, 3.1002], "fork": [7.0779, 2.9706]}, "lighting": {"rect_light": [2684, 3276]}, "beyond": "G1 near: fork -y"}
+{"object_position": {"knife": [6.9699, 3.1701], "fork": [7.0447, 2.9588]}, "lighting": {"rect_light": [8319, 5361]}, "beyond": "G1 near: fork -y"}
+{"object_position": {"knife": [6.9049, 3.1587], "fork": [7.0862, 2.9518]}, "lighting": {"rect_light": [4334, 5958]}, "beyond": "G1 near: fork -y"}
+{"object_position": {"knife": [6.9545, 3.1041], "fork": [7.0658, 2.9503]}, "lighting": {"rect_light": [4027, 4379]}, "beyond": "G1 near: fork -y"}
+{"object_position": {"knife": [6.9374, 3.124], "fork": [7.0484, 2.9515]}, "lighting": {"rect_light": [5661, 3083]}, "beyond": "G1 near: fork -y"}
+{"object_position": {"knife": [6.9298, 3.1099], "fork": [7.0412, 2.9568]}, "lighting": {"rect_light": [7886, 6705]}, "beyond": "G1 near: fork -y"}
+{"object_position": {"knife": [6.964, 3.1427], "fork": [7.0752, 2.9531]}, "lighting": {"rect_light": [8261, 6479]}, "beyond": "G1 near: fork -y"}
+{"object_position": {"knife": [6.8003, 3.1394], "fork": [7.0079, 2.9902]}, "lighting": {"rect_light": [7249, 3045]}, "beyond": "G2 far: knife -x"}
+{"object_position": {"knife": [6.8379, 3.1216], "fork": [7.0143, 3.0278]}, "lighting": {"rect_light": [3451, 2968]}, "beyond": "G2 far: knife -x"}
+{"object_position": {"knife": [6.8393, 3.1148], "fork": [7.0454, 3.0456]}, "lighting": {"rect_light": [3059, 6755]}, "beyond": "G2 far: knife -x"}
+{"object_position": {"knife": [6.8199, 3.1499], "fork": [7.1053, 3.0394]}, "lighting": {"rect_light": [8419, 4090]}, "beyond": "G2 far: knife -x"}
+{"object_position": {"knife": [6.836, 3.1502], "fork": [7.0179, 3.0587]}, "lighting": {"rect_light": [8780, 4820]}, "beyond": "G2 far: knife -x"}
+{"object_position": {"knife": [6.8362, 3.1206], "fork": [7.0966, 3.0709]}, "lighting": {"rect_light": [8934, 5788]}, "beyond": "G2 far: knife -x"}
+{"object_position": {"knife": [6.8051, 3.1287], "fork": [7.049, 3.0772]}, "lighting": {"rect_light": [2436, 5364]}, "beyond": "G2 far: knife -x"}
+{"object_position": {"knife": [6.8287, 3.1674], "fork": [7.0043, 3.0301]}, "lighting": {"rect_light": [5443, 6253]}, "beyond": "G2 far: knife -x"}
+{"object_position": {"knife": [6.8188, 3.1151], "fork": [7.0493, 3.0534]}, "lighting": {"rect_light": [4707, 2988]}, "beyond": "G2 far: knife -x"}
+{"object_position": {"knife": [6.8349, 3.1681], "fork": [7.0153, 3.0894]}, "lighting": {"rect_light": [7595, 6468]}, "beyond": "G2 far: knife -x"}
+{"object_position": {"knife": [6.9772, 3.1519], "fork": [7.1903, 3.0347]}, "lighting": {"rect_light": [7475, 4578]}, "beyond": "G2 far: fork +x"}
+{"object_position": {"knife": [6.9747, 3.1075], "fork": [7.1978, 3.06]}, "lighting": {"rect_light": [5403, 6404]}, "beyond": "G2 far: fork +x"}
+{"object_position": {"knife": [6.9486, 3.1216], "fork": [7.1879, 3.0304]}, "lighting": {"rect_light": [8221, 5918]}, "beyond": "G2 far: fork +x"}
+{"object_position": {"knife": [6.9166, 3.1113], "fork": [7.1766, 2.9919]}, "lighting": {"rect_light": [8460, 6543]}, "beyond": "G2 far: fork +x"}
+{"object_position": {"knife": [6.9729, 3.1734], "fork": [7.1968, 3.0955]}, "lighting": {"rect_light": [6805, 2921]}, "beyond": "G2 far: fork +x"}
+{"object_position": {"knife": [6.9667, 3.1079], "fork": [7.1604, 3.0969]}, "lighting": {"rect_light": [2206, 4192]}, "beyond": "G2 far: fork +x"}
+{"object_position": {"knife": [6.9783, 3.1071], "fork": [7.1975, 2.9948]}, "lighting": {"rect_light": [3434, 5495]}, "beyond": "G2 far: fork +x"}
+{"object_position": {"knife": [6.8809, 3.1369], "fork": [7.1645, 3.0213]}, "lighting": {"rect_light": [8014, 3548]}, "beyond": "G2 far: fork +x"}
+{"object_position": {"knife": [6.9951, 3.113], "fork": [7.1975, 3.095]}, "lighting": {"rect_light": [5314, 3971]}, "beyond": "G2 far: fork +x"}
+{"object_position": {"knife": [6.9563, 3.1184], "fork": [7.1959, 3.0935]}, "lighting": {"rect_light": [6066, 3426]}, "beyond": "G2 far: fork +x"}
+{"object_position": {"knife": [6.947, 3.1688], "fork": [7.0518, 2.9099]}, "lighting": {"rect_light": [4791, 5871]}, "beyond": "G2 far: fork -y"}
+{"object_position": {"knife": [6.9639, 3.1619], "fork": [7.0654, 2.9062]}, "lighting": {"rect_light": [7380, 5316]}, "beyond": "G2 far: fork -y"}
+{"object_position": {"knife": [6.8872, 3.13], "fork": [7.0566, 2.9355]}, "lighting": {"rect_light": [6348, 2902]}, "beyond": "G2 far: fork -y"}
+{"object_position": {"knife": [6.9975, 3.1461], "fork": [7.0497, 2.9368]}, "lighting": {"rect_light": [2691, 5862]}, "beyond": "G2 far: fork -y"}
+{"object_position": {"knife": [6.8854, 3.1226], "fork": [7.0507, 2.9357]}, "lighting": {"rect_light": [2437, 6688]}, "beyond": "G2 far: fork -y"}
+{"object_position": {"knife": [6.962, 3.1168], "fork": [7.0549, 2.906]}, "lighting": {"rect_light": [6185, 5282]}, "beyond": "G2 far: fork -y"}
+{"object_position": {"knife": [6.9271, 3.1311], "fork": [7.0685, 2.9105]}, "lighting": {"rect_light": [8841, 5892]}, "beyond": "G2 far: fork -y"}
+{"object_position": {"knife": [6.9617, 3.1582], "fork": [7.0635, 2.9136]}, "lighting": {"rect_light": [6803, 3628]}, "beyond": "G2 far: fork -y"}
+{"object_position": {"knife": [6.9936, 3.1818], "fork": [7.0509, 2.938]}, "lighting": {"rect_light": [3314, 4996]}, "beyond": "G2 far: fork -y"}
+{"object_position": {"knife": [6.8933, 3.1541], "fork": [7.0378, 2.9362]}, "lighting": {"rect_light": [7915, 6581]}, "beyond": "G2 far: fork -y"}
+{"object_position": {"knife": [6.9981, 3.1765], "fork": [7.033, 3.0605]}, "lighting": {"rect_light": [9516, 2536]}, "beyond": "G3 light"}
+{"object_position": {"knife": [6.8961, 3.1481], "fork": [7.077, 3.0717]}, "lighting": {"rect_light": [1904, 7180]}, "beyond": "G3 light"}
+{"object_position": {"knife": [6.9214, 3.1586], "fork": [7.0099, 3.0472]}, "lighting": {"rect_light": [9335, 7115]}, "beyond": "G3 light"}
+{"object_position": {"knife": [6.9421, 3.1456], "fork": [7.1092, 3.0708]}, "lighting": {"rect_light": [1814, 2760]}, "beyond": "G3 light"}
+{"object_position": {"knife": [6.9467, 3.1543], "fork": [7.0985, 3.0212]}, "lighting": {"rect_light": [9611, 6941]}, "beyond": "G3 light"}
+{"object_position": {"knife": [6.9254, 3.1362], "fork": [7.101, 3.0564]}, "lighting": {"rect_light": [1860, 2598]}, "beyond": "G3 light"}
+{"object_position": {"knife": [6.9529, 3.1044], "fork": [7.0774, 3.0639]}, "lighting": {"rect_light": [1675, 2618]}, "beyond": "G3 light"}
+{"object_position": {"knife": [6.9329, 3.1604], "fork": [7.0744, 3.0107]}, "lighting": {"rect_light": [9418, 2632]}, "beyond": "G3 light"}
+{"object_position": {"knife": [6.9749, 3.1746], "fork": [7.0834, 3.0372]}, "lighting": {"rect_light": [9793, 6821]}, "beyond": "G3 light"}
+{"object_position": {"knife": [6.9419, 3.1837], "fork": [7.0096, 3.023]}, "lighting": {"rect_light": [1945, 7184]}, "beyond": "G3 light"}
+{"object_position": {"knife": [7.0763, 3.1329], "fork": [6.9959, 3.0222]}, "lighting": {"rect_light": [4787, 3706]}, "beyond": "G4 swap"}
+{"object_position": {"knife": [7.0195, 3.1584], "fork": [6.9624, 3.0662]}, "lighting": {"rect_light": [4706, 5883]}, "beyond": "G4 swap"}
+{"object_position": {"knife": [7.1111, 3.1573], "fork": [6.8977, 2.9984]}, "lighting": {"rect_light": [2026, 2989]}, "beyond": "G4 swap"}
+{"object_position": {"knife": [7.1107, 3.1364], "fork": [6.906, 3.028]}, "lighting": {"rect_light": [6805, 5645]}, "beyond": "G4 swap"}
+{"object_position": {"knife": [7.0725, 3.178], "fork": [6.9852, 3.0132]}, "lighting": {"rect_light": [5686, 4969]}, "beyond": "G4 swap"}
+{"object_position": {"knife": [7.0173, 3.1392], "fork": [6.9721, 3.0677]}, "lighting": {"rect_light": [5741, 6210]}, "beyond": "G4 swap"}
+{"object_position": {"knife": [7.0569, 3.1159], "fork": [6.9902, 3.0838]}, "lighting": {"rect_light": [5234, 3478]}, "beyond": "G4 swap"}
+{"object_position": {"knife": [7.0622, 3.1054], "fork": [6.9853, 3.0109]}, "lighting": {"rect_light": [4503, 4691]}, "beyond": "G4 swap"}
+{"object_position": {"knife": [7.0493, 3.1375], "fork": [6.905, 2.9961]}, "lighting": {"rect_light": [5860, 2940]}, "beyond": "G4 swap"}
+{"object_position": {"knife": [7.0848, 3.1078], "fork": [6.9311, 3.0671]}, "lighting": {"rect_light": [5245, 5368]}, "beyond": "G4 swap"}
