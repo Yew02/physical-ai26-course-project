@@ -552,13 +552,14 @@ def metrics_rows(groups: dict[str, dict | None], horizon: int | None) -> list[li
     return [[round(v, 3) if isinstance(v, float) else v for v in row] for row in rows]
 
 
-def eval_sections(label: str) -> tuple[str, str]:
-    """W&B section prefixes (official, stress test) of an evaluation label; ..._h<N> (eval.sh with another
-    action horizon) gets its own sections eval_h<N>/ and eval_stress_h<N>/."""
+def eval_sections(label: str, test: str = "eval_stress") -> tuple[str, str]:
+    """W&B section prefixes (official, start-list test) of an evaluation label; ``test`` is the test's section
+    (eval_stress, or eval_gen for the generalization test). ..._h<N> (eval.sh with another action horizon)
+    gets its own sections eval_h<N>/ and <test>_h<N>/."""
     m = re.fullmatch(r"(.+)_h(\d+)", label)
     if m is None:
-        return f"eval/{label}", f"eval_stress/{label}"
-    return f"eval_h{m.group(2)}/{m.group(1)}", f"eval_stress_h{m.group(2)}/{m.group(1)}"
+        return f"eval/{label}", f"{test}/{label}"
+    return f"eval_h{m.group(2)}/{m.group(1)}", f"{test}_h{m.group(2)}/{m.group(1)}"
 
 
 def video_title(video: Path, rollout_log: Path) -> tuple[str, str]:
@@ -589,7 +590,7 @@ def cmd_wandb_eval(a) -> None:
     comp = json.loads(Path(a.compare_json).read_text()) if a.compare_json and Path(a.compare_json).exists() else None
     report = json.loads(Path(a.report_json).read_text()) if a.report_json and Path(a.report_json).exists() else None
     stress_counts = rollout_counts(Path(a.stress_log)) if a.stress_log else None
-    official, stress = eval_sections(a.label)
+    official, stress = eval_sections(a.label, a.stress_section)
     cols = (report or {}).get("columns") or {}
     h_off = action_horizon(Path(a.rollout_log))
     h_str = action_horizon(Path(a.stress_log)) if a.stress_log else None
@@ -598,26 +599,30 @@ def cmd_wandb_eval(a) -> None:
     # one-point line chart for each); they are table cells, and the headline ones also go to the summary so the
     # runs table can compare runs.
     data: dict = {}
-    data[f"{official}/metrics"] = wandb.Table(
-        columns=METRICS_COLUMNS,
-        data=metrics_rows({"inside coverage": cols.get("inside coverage"),
-                           "beyond coverage": cols.get("beyond coverage")}, h_off))
-    data[f"{official}/success_table"] = wandb.Table(columns=EVAL_TABLE_COLUMNS, data=eval_split_rows(counts, comp))
-    names, rows = episode_rows(Path(a.rollout_log))
-    data[f"{official}/episodes"] = wandb.Table(columns=names, data=rows)
+    if not a.skip_official:
+        data[f"{official}/metrics"] = wandb.Table(
+            columns=METRICS_COLUMNS,
+            data=metrics_rows({"inside coverage": cols.get("inside coverage"),
+                               "beyond coverage": cols.get("beyond coverage")}, h_off))
+        data[f"{official}/success_table"] = wandb.Table(columns=EVAL_TABLE_COLUMNS,
+                                                        data=eval_split_rows(counts, comp))
+        names, rows = episode_rows(Path(a.rollout_log))
+        data[f"{official}/episodes"] = wandb.Table(columns=names, data=rows)
     st = cols.get("stress test")
     if a.stress_log:
         groups = {"all": st, **{f"beyond: {c}": v for c, v in ((st or {}).get("by_condition") or {}).items()}}
         data[f"{stress}/metrics"] = wandb.Table(columns=METRICS_COLUMNS, data=metrics_rows(groups, h_str))
         names, rows = episode_rows(Path(a.stress_log))
         data[f"{stress}/episodes"] = wandb.Table(columns=names, data=rows)
-    for fig_dir in dict.fromkeys(str(Path(d).resolve()) for d in (a.figures_dir, a.report_figures_dir) if d):
+    fig_dirs = () if a.skip_official else (a.figures_dir, a.report_figures_dir)
+    for fig_dir in dict.fromkeys(str(Path(d).resolve()) for d in fig_dirs if d):
         for fig in sorted(glob.glob(str(Path(fig_dir) / "*.png")))[:12]:
             data[f"{official}/figures/{Path(fig).stem}"] = wandb.Image(fig)
     # Videos: one per failure reason and 1-2 successes when the log has metrics, else failures and successes mixed.
     er = _eval_report_module()
-    videos = [(official, a.rollout_log, v) for v in (er.failure_videos(Path(a.rollout_log), a.videos_dir)
-                                                     or pick_videos(a.videos_dir, a.max_videos))]
+    videos = [] if a.skip_official else [
+        (official, a.rollout_log, v) for v in (er.failure_videos(Path(a.rollout_log), a.videos_dir)
+                                               or pick_videos(a.videos_dir, a.max_videos))]
     if a.stress_log:
         videos += [(stress, a.stress_log, v) for v in er.failure_videos(Path(a.stress_log), a.stress_videos_dir)]
     for section, log, vid in videos:
@@ -628,6 +633,8 @@ def cmd_wandb_eval(a) -> None:
                f"{official}/seed": counts["seed"], f"{official}/action_horizon": h_off,
                f"{official}/git_commit": a.git_commit,  # the evaluating code; can differ from the training commit
                f"{official}/eval_file": counts["eval_file"], f"{official}/eval_sha256": counts["eval_sha256"]}
+    if a.skip_official:
+        summary = {}
     if stress_counts is not None:
         summary.update({f"{stress}/success_rate": stress_counts["success_rate"],
                         f"{stress}/runs": stress_counts["runs"], f"{stress}/action_horizon": h_str})
@@ -643,7 +650,8 @@ def cmd_wandb_eval(a) -> None:
     # Files keep their path under the evaluation's output folder (<label>_<time>/rollout.jsonl,
     # <label>_<time>/stress/rollout.jsonl, ...), so evaluations and the stress log never replace each other.
     base = str(Path(a.rollout_log).resolve().parent.parent)
-    for f in (a.rollout_log, a.compare_json if comp is not None else None, a.stress_log, a.report_json):
+    official_files = () if a.skip_official else (a.rollout_log, a.compare_json if comp is not None else None)
+    for f in (*official_files, a.stress_log, a.report_json):
         if f and Path(f).exists():
             run.save(str(Path(f).resolve()), base_path=base, policy="now")
     run.finish()
@@ -717,6 +725,10 @@ def main() -> None:
     we.add_argument("--max-videos", type=int, default=6)
     we.add_argument("--stress-log")
     we.add_argument("--stress-videos-dir")
+    we.add_argument("--stress-section", default="eval_stress",
+                    help="W&B section of the start-list test: eval_stress, or eval_gen (generalization test)")
+    we.add_argument("--skip-official", action="store_true",
+                    help="log only the start-list test (no new official rollout: --stress-only, --gen --reuse)")
     we.add_argument("--report-json")
     we.add_argument("--report-figures-dir")
 

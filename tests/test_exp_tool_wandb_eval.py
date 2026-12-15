@@ -91,6 +91,9 @@ def test_eval_sections(exp_tool):
     assert exp_tool.eval_sections("last_seed42_n50") == ("eval/last_seed42_n50", "eval_stress/last_seed42_n50")
     assert exp_tool.eval_sections("last_seed42_n50_h25") == ("eval_h25/last_seed42_n50",
                                                              "eval_stress_h25/last_seed42_n50")
+    assert exp_tool.eval_sections("last_seed42_n50", "eval_gen") == ("eval/last_seed42_n50",
+                                                                   "eval_gen/last_seed42_n50")
+    assert exp_tool.eval_sections("last_seed42_n50_h50", "eval_gen")[1] == "eval_gen_h50/last_seed42_n50"
 
 
 def test_metrics_rows(exp_tool):
