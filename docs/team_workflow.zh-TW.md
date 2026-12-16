@@ -303,7 +303,7 @@ episodes = [r for r in map(json.loads, open(f"wandb_files/{f.name}")) if r.get("
 
 ## 12. 編輯報告
 
-報告是 `v2-train` 分支上 `report/` 裡的 LaTeX。每個部分各有自己的檔案，大家很少會改到同一行：
+報告是 `main` 分支上 `report/` 裡的 LaTeX。每個部分各有自己的檔案，大家很少會改到同一行：
 
 | 部分 | 檔案 | 負責人 |
 |---|---|---|
@@ -312,10 +312,10 @@ episodes = [r for r in map(json.loads, open(f"wandb_files/{f.name}")) if r.get("
 | Advanced Level 任務 | `report/advanced/*.tex`（見該資料夾的 `README.md`） | Advanced 負責人 |
 | 圖 | `report/figures/`（Advanced 的圖加 `adv_` 前綴），統計圖由 `report/scripts/make_figures.py` 產生 | 加圖的人 |
 
-1. 從 `v2-train` 開分支：`git switch v2-train && git pull && git switch -c report/<part>`。
+1. 從 `main` 開分支：`git switch main && git pull && git switch -c report/<part>`。
 2. 只改自己的檔案。`\todo{...}` 會顯示成紅字，請換成內容或刪掉。
    需要改 `main.tex` 時，請找維護者，或在 pull request 裡說明。
-3. push 後開 pull request 到 `v2-train`。只要 push 有動到 `report/`，GitHub Actions（「Report PDF」）
+3. push 後開 pull request 到 `main`。只要 push 有動到 `report/`，GitHub Actions（「Report PDF」）
    就會編譯報告；PDF 在該次執行頁面的 Artifacts（`report-pdf`）下載。執行結果也會印出頁數和剩下的 TODO 數量。
 4. 想在本機編譯（非必要）：在 `report/` 執行 `latexmk -pdf main.tex`（TeX Live 或 MiKTeX）。
    `main.pdf` 和編譯產生的檔案不會 commit。
