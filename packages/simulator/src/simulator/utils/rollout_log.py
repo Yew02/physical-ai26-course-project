@@ -27,8 +27,9 @@ columns; see ``scene_factors.py``); a task without lights logs none.
 reads which reference form it used).
 
 ``factors`` is keyed by factor (STAR-Gen): ``object_position`` (axis Object
-Poses), ``lighting`` (axis Image Augmentations). A further factor logs its value
-under its own key.
+Poses), ``lighting`` (axis Image Augmentations) and, for the objects in
+``recorded_yaw_names``, ``object_yaw`` in degrees (axis Object Orientation). A
+further factor logs its value under its own key.
 
 Read back by ``data_verification.rollout_log``; keep ``ROLLOUT_LOG_VERSION`` and
 the ``*_FACTOR`` names in sync with it.
@@ -43,6 +44,7 @@ from pathlib import Path
 ROLLOUT_LOG_VERSION = 1
 OBJECT_POSITION_FACTOR = "object_position"
 LIGHTING_FACTOR = "lighting"
+OBJECT_YAW_FACTOR = "object_yaw"
 
 
 def file_sha256(path: str | Path) -> str:
@@ -88,17 +90,20 @@ def object_positions(scene, env_ids, names: list[str] | None = None) -> dict[str
 
 
 def start_factors(scene, env_cfg, env_ids) -> list[dict[str, dict]]:
-    """The ``factors`` of each env in ``env_ids`` right after a reset: object positions and lighting."""
-    from .scene_factors import light_values
+    """The ``factors`` of each env in ``env_ids`` right after a reset: object positions, lighting and object yaws."""
+    from .scene_factors import light_values, object_yaws_deg
 
     ids = list(env_ids)
     positions = object_positions(scene, ids, getattr(env_cfg, "tracked_object_names", None))
     lights = {name: light_values(scene, name, ids) for name in getattr(env_cfg, "recorded_light_names", [])}
+    yaws = {name: object_yaws_deg(scene, name, ids) for name in getattr(env_cfg, "recorded_yaw_names", [])}
     factors = []
     for k in range(len(ids)):
         entry = {OBJECT_POSITION_FACTOR: {name: values[k] for name, values in positions.items()}}
         if lights:
             entry[LIGHTING_FACTOR] = {name: values[k] for name, values in lights.items()}
+        if yaws:
+            entry[OBJECT_YAW_FACTOR] = {name: [values[k]] for name, values in yaws.items()}
         factors.append(entry)
     return factors
 

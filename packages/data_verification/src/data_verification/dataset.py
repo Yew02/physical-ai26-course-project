@@ -25,6 +25,8 @@ LIGHTING_KEY_PREFIX = "lighting."
 LIGHTING_NAMES = ["intensity", "color_temperature"]
 OBJECT_COLOR_KEY_PREFIX = "object_color."
 OBJECT_COLOR_NAMES = ["r", "g", "b"]
+OBJECT_YAW_KEY_PREFIX = "factor.yaw."
+OBJECT_YAW_NAMES = ["yaw_deg"]
 
 
 class DatasetError(ValueError):
@@ -156,7 +158,12 @@ def read_first_frame_vectors(dataset_root: str | Path, prefix: str, width: int) 
     for key in keys:
         values = result.setdefault(key[len(prefix) :], {})
         for episode_index, value in zip(rows["episode_index"], rows[key]):
-            values[int(episode_index)] = tuple(float("nan") for _ in range(width)) if value is None else tuple(float(v) for v in value)
+            if value is None:
+                values[int(episode_index)] = tuple(float("nan") for _ in range(width))
+            elif width == 1 and isinstance(value, (int, float)):
+                values[int(episode_index)] = (float(value),)  # LeRobot stores a (1,) column as a plain number
+            else:
+                values[int(episode_index)] = tuple(float(v) for v in value)
     return result
 
 

@@ -1,0 +1,106 @@
+# OWL vocabulary of the Object Orientation axis (extends ontology/core.ttl).
+#
+# STAR-Gen axis VB-POSE, Object Poses (Visual + Behavioral), the orientation
+# part of the manipulated object pose. The Object Poses axis of this repository
+# checks the position only; this axis checks the object's rotation about the
+# world z axis (yaw), for tasks that randomize it. The recorder writes it per
+# frame for the objects in the task's recorded_yaw_names (dataset column
+# factor.yaw.<name> = [yaw_deg]).
+#
+# An ObjectOrientationAxis has OrientationRequirements. A requirement names one
+# TaskObject and a yaw range in degrees, split into numBinsYaw equal bins; every
+# bin needs at least minEpisodesPerCell episodes whose initial yaw falls inside it.
+#
+# Recorded facts (ingest):
+#   an Episode or Run has an ObjectYaw per recorded object (first frame).
+# Derived by the verifier, never written by hand:
+#   verify  one OrientationCell per bin with its bounds and episodeCount
+#           (Verification), and one OrientationPlacement per finished run and
+#           requirement (Comparison).
+
+@prefix cp:      <http://taica.course/cp/ontology#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+<http://taica.course/cp/ontology/object_orientation> a owl:Ontology ;
+    dcterms:title "Object Orientation axis (STAR-Gen VB-POSE, orientation)"@en ;
+    owl:imports <http://taica.course/cp/ontology> ;
+    owl:versionIRI <http://taica.course/cp/ontology/object_orientation/1.0.0> .
+
+# ---- Recorded facts -----------------------------------------------------------
+
+cp:ObjectYaw a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:name ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:string ] ,
+        [ a owl:Restriction ; owl:onProperty cp:yawDeg ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ;
+    rdfs:label "Object Yaw"@en ;
+    rdfs:comment "One object's rotation about the world z axis at the start of an episode or run, in degrees."@en .
+
+# ---- Requirements -------------------------------------------------------------
+
+cp:ObjectOrientationAxis a owl:Class ;
+    rdfs:subClassOf
+        cp:GeneralizationAxis ,
+        [ a owl:Restriction ; owl:onProperty cp:hasRequirement ; owl:allValuesFrom cp:OrientationRequirement ] ;
+    rdfs:label "Object Orientation"@en ;
+    cp:starGenAxis "VB-POSE" ;
+    rdfs:comment "STAR-Gen axis Object Poses (Visual + Behavioral), the orientation of the manipulated object. Its requirements are orientation requirements."@en .
+
+cp:OrientationRequirement a owl:Class ;
+    rdfs:subClassOf
+        cp:AxisRequirement ,
+        [ a owl:Restriction ; owl:onProperty cp:hasTaskObject ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:TaskObject ] ,
+        [ a owl:Restriction ; owl:onProperty cp:yawMin ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:yawMax ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:decimal ] ,
+        [ a owl:Restriction ; owl:onProperty cp:numBinsYaw ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:positiveInteger ] ,
+        [ a owl:Restriction ; owl:onProperty cp:minEpisodesPerCell ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:positiveInteger ] ;
+    rdfs:label "Orientation Requirement"@en ;
+    cp:starGenFactor "manipulated object pose (orientation)" ;
+    rdfs:comment "One task object, a yaw range in degrees split into bins, and the minimum number of dataset episodes per bin."@en .
+
+# ---- Verification results -----------------------------------------------------
+
+cp:OrientationCell a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:index ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:nonNegativeInteger ] ,
+        [ a owl:Restriction ; owl:onProperty cp:ofRequirement ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:OrientationRequirement ] ,
+        [ a owl:Restriction ; owl:onProperty cp:episodeCount ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:nonNegativeInteger ] ;
+    rdfs:label "Orientation Cell"@en ;
+    rdfs:comment "One yaw bin of a requirement, index i from yawMin, with its bounds (cellYawMin, cellYawMax) and the number of dataset episodes in it. Written by verify."@en .
+
+cp:OrientationPlacement a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:ofRun ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:Run ] ,
+        [ a owl:Restriction ; owl:onProperty cp:ofRequirement ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:OrientationRequirement ] ,
+        [ a owl:Restriction ; owl:onProperty cp:covered ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:boolean ] ;
+    rdfs:label "Orientation Placement"@en ;
+    rdfs:comment "Which yaw bin a finished run started in for one requirement: cellI, which is below 0 or at least numBinsYaw when the run started outside the range; the bin itself when inside (cp:inOrientationCell); and whether that bin has at least minEpisodesPerCell dataset episodes."@en .
+
+[] a owl:AllDisjointClasses ;
+    owl:members ( cp:ObjectYaw cp:OrientationRequirement cp:OrientationCell cp:OrientationPlacement
+                  cp:Dataset cp:Episode cp:Rollout cp:Run cp:TaskObject cp:Position cp:Finding ) .
+
+# ---- Object properties --------------------------------------------------------
+
+cp:hasObjectYaw a owl:ObjectProperty ;
+    rdfs:label "has object yaw"@en ;
+    rdfs:comment "An episode or run has the yaw of each recorded object at its start."@en .
+cp:inOrientationCell a owl:ObjectProperty ; rdfs:label "in orientation cell"@en .
+
+# ---- Datatype properties ------------------------------------------------------
+
+cp:yawDeg a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal ;
+    rdfs:label "yaw in degrees"@en ;
+    rdfs:comment "Rotation about the world z axis, in degrees, from -180 to 180."@en .
+cp:recordedYawObject a owl:DatatypeProperty ;
+    rdfs:range xsd:string ;
+    rdfs:label "recorded yaw object"@en ;
+    rdfs:comment "The name of an object a dataset has a factor.yaw.<name> column for."@en .
+cp:yawMin a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "yaw minimum"@en .
+cp:yawMax a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "yaw maximum"@en .
+cp:numBinsYaw a owl:DatatypeProperty ; rdfs:range xsd:positiveInteger ; rdfs:label "number of yaw bins"@en .
+cp:cellYawMin a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "cell yaw minimum"@en .
+cp:cellYawMax a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "cell yaw maximum"@en .

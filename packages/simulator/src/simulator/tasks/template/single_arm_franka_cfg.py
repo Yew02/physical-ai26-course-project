@@ -189,6 +189,9 @@ class SingleArmFrankaTaskEnvCfg(ManagerBasedRLEnvCfg):
     recorded_light_names: list[str] = []
     """Scene lights recorded as ``lighting.<name>`` = ``[intensity, color_temperature]`` dataset columns
     (factor lighting of the Image Augmentations axis). Each is a scene entity of the task, such as ``rect_light``."""
+    recorded_yaw_names: list[str] = []
+    """Rigid objects whose rotation about the world z axis is recorded as ``factor.yaw.<name>`` = ``[yaw_deg]``
+    (Object Orientation axis). Only for tasks that randomize an object's rotation."""
     object_references: dict[str, dict[str, str]] = {}
     """Object -> the phrases the task text may use for it, ``{form: phrase}``, e.g.
     ``{"fork": {"name": "fork", "color": "pink object"}}`` (STAR-Gen S-PROP, Object Properties: the

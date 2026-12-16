@@ -1,0 +1,17 @@
+# Object Orientation spec for the marker task: the evaluation range of -90 to 90
+# degrees in six bins of 30 degrees, at least 5 episodes in each.
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+spec:object_orientation_axis a cp:ObjectOrientationAxis ;
+    cp:hasRequirement spec:marker_orientation_requirement .
+
+spec:marker_orientation_requirement a cp:OrientationRequirement ;
+    cp:hasTaskObject spec:marker ;
+    cp:yawMin -90.0 ; cp:yawMax 90.0 ;
+    cp:numBinsYaw 6 ;
+    cp:minEpisodesPerCell 5 .
+
+spec:marker a cp:TaskObject ;
+    cp:name "marker" .

@@ -1,0 +1,36 @@
+# Object Orientation axis (STAR-Gen VB-POSE, orientation), factor: object yaw.
+#
+# You decide how evenly the start rotations should be spread. Fill in every
+# "TODO" below in a copy of this file, then verify your dataset with it:
+#
+#   uv run python scripts/store.py verify --store stores/<repo_name> --spec <your copy>
+#
+# Each episode's start yaw (rotation about the world z axis, degrees) is read
+# from the dataset column factor.yaw.<name> at its first frame. The range
+# below is split into numBinsYaw equal bins; every bin needs at least
+# minEpisodesPerCell episodes.
+#
+# The marker looks the same from both ends, so yaw -90 and 90 are the same
+# pose; the task and the evaluation file draw it from -90 to 90.
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+spec:object_orientation_axis a cp:ObjectOrientationAxis ;
+    cp:hasRequirement spec:marker_orientation_requirement .
+
+spec:marker_orientation_requirement a cp:OrientationRequirement ;
+    cp:hasTaskObject spec:marker ;
+
+    # Range your data should cover, in degrees. Numbers, e.g. -90.0 (not quoted).
+    cp:yawMin "TODO" ; cp:yawMax "TODO" ;
+
+    # Number of bins along the range. Whole number, e.g. 6.
+    cp:numBinsYaw "TODO" ;
+
+    # Minimum number of episodes in each bin. Whole number, e.g. 5.
+    cp:minEpisodesPerCell "TODO" .
+
+spec:marker a cp:TaskObject ;
+    # Must match the dataset column name factor.yaw.marker.
+    cp:name "marker" .
