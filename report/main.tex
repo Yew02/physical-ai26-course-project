@@ -1,4 +1,6 @@
-% Course project report (Entry Level), Cutlery Arrangement. Draft v1, 2026-12-15.
+% Course project report, Cutlery Arrangement. Draft v2 (plain style), 2026-12-16.
+% Previous formal version: backup/main_formal_20261216.tex
+% Build: latexmk -pdf main.tex   (figures in figures/, made by scripts/make_figures.py)
 % Build: latexmk -pdf main.tex   (figures in figures/, made by scripts/make_figures.py)
 \documentclass[10pt,a4paper]{article}
 \usepackage[margin=2.2cm]{geometry}
@@ -31,7 +33,7 @@
 \input{diffusion/numbers}
 
 \title{Cutlery Arrangement with Imitation Learning:\\ Closing the Gap Between Recorded Data and the Evaluation}
-\author{Group \todo{group id} \quad (\todo{member names and student IDs})\\
+\author{Group 11 \quad (315551006, 315552801, 315551182, 315551005, 410264007, 314581013)\\
 TAICA Physical AI Course Project, Entry and Advanced Level}
 \date{December 2026}
 
@@ -39,45 +41,46 @@ TAICA Physical AI Course Project, Entry and Advanced Level}
 \maketitle
 
 \begin{abstract}
-We train imitation-learning policies (ACT and Diffusion Policy) for the \emph{Cutlery Arrangement} task in Isaac Sim, in which a Franka Panda arm
-places a fork to the left and a knife to the right of a plate. Our first dataset (v1, 199 episodes) was
-recorded with the course's default object ranges. Dataset verification showed that none of the official
-evaluation starts fell inside its coverage, and the v1 policy scored 0/50. We moved the recording ranges onto
-the evaluation's ranges, fixed five failure modes of the scripted state machine that appeared at these
-positions, and recorded dataset v2 (381 episodes). The ACT policy trained on v2 succeeds in 49/50 official
-rollouts (98\%). A fixed generalization test of 80 starts, run identically for every policy, shows where this success ends:
-lighting outside the recorded range (10/10) is handled and positions up to 4\,cm beyond it mostly are (25/30),
-but pieces 4--8\,cm beyond it (7/30) or with knife and fork swapped (0/10) are not. The policy remembers \emph{where} the objects were recorded
-rather than finding them in the image; we discuss this limitation and how the data would have to change.
+For the entry level, we taught a Franka Panda arm in Isaac Sim to put a fork to the left and a knife to the
+right of a plate, using imitation learning (ACT and Diffusion Policy). Our first dataset (v1, 199 episodes) was
+recorded with the course's default positions, and the policy trained on it failed all 50 official test
+episodes. When we checked the data with the verification tool, the reason was clear: none of the test positions
+were anywhere near our data. So we moved the recording area onto the test area, fixed five problems in the
+scripted demonstrator that only showed up there, and recorded a second dataset (v2, 381 episodes). The policy
+trained on v2 succeeded in 49 of the 50 official episodes. To see where this success ends, we built a fixed
+generalization test with 80 starting positions. Lighting outside our data was no problem (10/10), and pieces
+moved up to 4\,cm outside it still mostly worked (25/30). But pieces 4--8\,cm outside it mostly failed
+(7/30), and with the knife and fork swapped it never succeeded (0/10). The policy remembers
+\emph{where} the pieces were in the data, instead of looking for them in the image.
+
 \input{diffusion/abstract}
 \end{abstract}
 
-\noindent\textbf{Reading guide.} Each section follows the required report structure. Subsections marked
-\advtag{} belong to the Advanced Level (a marker-into-tray task, Section~\ref{sec:adv-task}); everything else
-is the Entry Level (Cutlery Arrangement).
+\noindent\textbf{Reading guide.} The sections follow the order the course asks for. Parts marked \advtag{} are
+about our advanced task, putting a marker into a tray (Section~\ref{sec:adv-task}); everything else is the entry
+level.
 
 % =====================================================================
 \section{Task Description}
 % =====================================================================
-We chose the Entry Level task \textbf{Cutlery Arrangement} (\texttt{HCIS-CutleryArrangement-SingleArm-v0}).
-A Franka Panda arm stands at $(7.00, 2.40)$\,m in the scene. A plate is fixed at $(7.00, 2.90)$; a fork
-and a knife start behind it at randomized positions (official evaluation: knife $x\in[6.90,7.00]$,
-$y\in[3.10,3.20]$; fork $x\in[7.00,7.10]$, $y\in[3.00,3.10]$; since the course update of 13 December the
-evaluation resamples a start, up to five times, until the knife and fork origins are at least 8\,cm apart, and
-all 50 official starts we evaluate satisfy this, the closest pair being 8.2\,cm). The robot must put the fork to the left and the
-knife to the right of the plate. The task text names the objects either by name (``place the fork on the
-left and the knife on the right of the plate.'') or by color (``\dots the pink object \dots the orange
-object\dots'').
+For the entry level we chose the \textbf{Cutlery Arrangement} task (\texttt{HCIS-CutleryArrangement-SingleArm-v0}).
+A Franka Panda arm stands in front of a table with a plate on it, and a fork and a knife lie behind the plate.
+The robot has to put the fork to the left of the plate and the knife to the right. In the official evaluation
+the knife starts somewhere in a $10\times10$\,cm area and the fork in another one next to it (Table~\ref{tab:ranges}).
+Since the course update on 13 December, the two pieces also start at least 8\,cm apart; in our 50 official
+test episodes the closest pair was 8.2\,cm. The task text either names the pieces (``place the fork on the left
+and the knife on the right of the plate.'') or describes them by colour (``\dots the pink object \dots the
+orange object\dots'').
 
-\paragraph{Success criterion.} The official check (\texttt{eval/cutlery\_arrangement\_eval.py}, unchanged)
-counts an episode as successful when, within 40\,s, the $x$--$y$ position of each piece lies inside a
-$10\times10$\,cm square centred $12$\,cm left (fork) or right (knife) of the plate. Height and gripper release
-are not checked; the teaching assistants confirmed that this is intended and that the private test uses the
-same criterion.
+\paragraph{Success criterion.} An episode counts as a success if, within 40 seconds, each piece ends up inside a
+$10\times10$\,cm square 12\,cm to the left (fork) or right (knife) of the plate. Only the position on the table
+is checked, not the height or whether the gripper let go. This surprised us at first, so we asked the TAs, and
+they confirmed that it is intended and that the private test uses the same check. We did not change the
+evaluation file (\texttt{eval/cutlery\_arrangement\_eval.py}).
 
-\paragraph{Observations and actions.} The policy receives two RGB cameras ($640\times480$, front and wrist),
-the 9-D robot state (7 arm joints and 2 finger joints) and the task text. It outputs an 8-D action: 7 absolute
-arm-joint targets and one gripper command. Data are recorded at 60\,Hz.
+\paragraph{Observations and actions.} The policy sees two cameras (front and wrist, $640\times480$) and the
+robot's state (seven arm joints and two finger joints), and it gets the task text. It outputs seven joint
+targets for the arm and one open/close command for the gripper, 60 times per second.
 
 \input{advanced/task}
 
@@ -85,16 +88,16 @@ arm-joint targets and one gripper command. Data are recorded at 60\,Hz.
 \section{Data Collection}
 % =====================================================================
 \subsection{Datasets and collection methods}
-All episodes were collected with the provided scripted \textbf{state machine}, which we modified (Section~\ref{sec:sm}).
-We did not use keyboard teleoperation. Recording was split across team members and machines (Colab L4,
-RTX 4090, T4); each person's recording is uploaded as a \emph{contribution} and merged into a
-versioned dataset on the Hugging Face Hub. Every episode keeps its origin (person, method, git commit, seed) in
-\texttt{meta/provenance.jsonl}. Quality control: the recorder stores the task's own success term with every
-episode, and publishing drops any episode that fails it (none in v2); before training, the provided coverage
-check (\texttt{verify}, wrapped by our \texttt{inspect.sh}) is run on each contribution and on the merged
-dataset (Section~\ref{sec:dq}). Our recording does not enforce the evaluation's 8\,cm rule, so v2
-also contains closer starts, which the side-by-side fix of the state machine handles.
+All of our episodes come from the scripted \textbf{state machine} that the course provides, which we had to
+change quite a bit (Section~\ref{sec:sm}). We did not use keyboard teleoperation. Three of us recorded in
+parallel on different machines (Colab L4, RTX 4090, T4). Each person uploads their recording as a
+``contribution'', and the contributions are merged into one versioned dataset on Hugging Face. For every
+episode we keep who recorded it, how, and from which git commit, so we can always trace it back.
 
+Episodes that fail the task's own success check are dropped when the dataset is published (none were dropped
+in v2), and before training we ran the coverage check on every contribution and on the merged dataset
+(Section~\ref{sec:dq}). One thing to note is that our recording does not use the evaluation's 8\,cm rule, so
+v2 also has starts where the pieces lie closer together.
 \begin{table}[!htbp]
 \centering\small
 \begin{tabular}{lrrrrl}
@@ -127,30 +130,31 @@ ranges cover the evaluation's plus a margin, except on the knife's far side, whi
 \end{table}
 
 \subsection{Changes to the state machine}\label{sec:sm}
-With the unchanged state machine, only 2 of 8 pilot attempts at the evaluation's positions were usable. These
-positions are 7--13\,cm farther from the robot than v1's and put knife and fork side by side. To see why
-attempts failed we added two opt-in options to \texttt{scripts/datagen/generate.py}: a per-attempt log
-(start and final pose of every object, highest lift) and per-attempt videos. Neither changes what is recorded.
-We then fixed the following, each measured on the same 16 starts (Table~\ref{tab:sm}):
+Our first try at recording at the evaluation's positions did not go well: with the original state machine,
+only 2 of 8 pilot attempts were usable. These positions are 7--13\,cm farther from the robot than v1's, and the
+knife and fork often lie side by side. To find out what went wrong, we added a log and a video for every
+attempt to the recording script (both optional; they do not change the recorded data) and watched what
+happened. We found five problems and fixed them one by one, testing each fix on the same 16 starting positions
+(Table~\ref{tab:sm}):
 \begin{enumerate}
-\item \textbf{IK stall and flailing.} Near the far knife the arm is almost stretched (close to a singular
-pose) and the damped least-squares IK stalled. Over long trajectories the redundant joint drifted and the arm
-flailed. Fix: damping that rises from 0.01 to 0.1 only near singularities, plus a null-space term that pulls
-the posture toward the rest pose.
-\item \textbf{Knife placed on the fork.} The knife's target lies on the fork's handle when the fork starts near
-it. Fix: pick the fork first.
-\item \textbf{Placing the hand, not the piece.} The grip point on a piece varies. Fix: measure the hand-to-piece
-offset every step and aim the piece at the centre of its target square.
-\item \textbf{Knife released from too high.} The lowering phase lasted 0.25\,s; the knife was dropped from
-height, bounced and slid out of its square (Fig.~\ref{fig:sm}a). An ablation showed that a per-step joint cap
-slowed the hand too much. Fix: remove the cap and lower for 1\,s before opening.
-\item \textbf{Both pieces grabbed at once.} When knife and fork lie side by side ($<6$\,cm apart in $x$), a
-finger lands on the knife (Fig.~\ref{fig:sm}b). Fix: grip the fork farther down its handle, past the knife
-(Fig.~\ref{fig:sm}c).
+\item \textbf{The arm got stuck or flailed.} For the far knife the arm is almost fully stretched out, and the
+inverse kinematics got stuck there. On long movements the arm also slowly drifted into strange poses. We made
+the IK damping grow only close to these stretched poses (from 0.01 to 0.1) and added a small pull back
+towards the arm's rest pose.
+\item \textbf{The knife was put down on the fork.} When the fork lies close to the knife's target, the knife
+landed on the fork's handle. We simply pick up the fork first.
+\item \textbf{The hand was placed, not the piece.} Where the gripper holds a piece changes from episode to
+episode, so moving the hand to the target was not enough. Now we measure the offset between hand and piece at
+every step and aim the piece itself at the centre of its square.
+\item \textbf{The knife was dropped from too high.} The hand only had 0.25\,s to go down, so the knife fell,
+bounced, and slid out of its square (Fig.~\ref{fig:sm}a). It turned out that a speed limit on the joints
+slowed the hand down too much, so we removed it, and the hand now lowers for a full second before it opens.
+\item \textbf{Both pieces were grabbed at once.} When the knife and fork lie side by side (less than 6\,cm
+apart), one finger landed on the knife (Fig.~\ref{fig:sm}b). Now the gripper takes the fork farther down its
+handle, away from the knife (Fig.~\ref{fig:sm}c).
 \end{enumerate}
-In addition, an attempt is saved only if both pieces end flat on the table. The official check does not
-require this, but a tilted fork is a poor demonstration.
-
+We also only save an attempt if both pieces end up lying flat. The official check does not need this, but a
+tilted fork is a poor demonstration.
 \begin{table}[!htbp]
 \centering\small
 \begin{tabular}{lccc}
@@ -165,8 +169,9 @@ v1 (course default) & 5/16 & 5/16 & 0/8 \\
 Side-by-side starts (seed 11): final without / with fix 5 & \multicolumn{3}{c}{11/16 \quad / \quad 16/16} \\
 \bottomrule
 \end{tabular}
-\caption{State machine success at the evaluation's positions, counted with the task's own success rule; ``far knife'' means more than 0.76\,m from the robot base. Recording v2
-with the final version, 381 of 392 attempts (97\%) were saved.}
+\caption{How often the state machine succeeds at the evaluation's positions after each fix (``far knife'':
+more than 0.76\,m from the robot base). The first fixes alone made it worse; it only worked once the knife was
+also lowered slowly. With the final version, 381 of 392 attempts (97\%) were saved while recording v2.}
 \label{tab:sm}
 \end{table}
 
@@ -180,12 +185,14 @@ with the final version, 381 of 392 attempts (97\%) were saved.}
 \end{figure}
 
 \subsection{Visualization of the collected data}
-Figure~\ref{fig:previews} shows sample frames of v2 episodes. The episodes can be browsed with the LeRobot
-Dataset Visualizer~\cite{lerobotviz}: \url{https://huggingface.co/spaces/lerobot/visualize_dataset?dataset=phy-ai-11/cutlery-arrangement&episode=0} (the latest revision, v2) \todo{check the link once the dataset is public}. Coverage figures from the
-provided inspection tool are in Section~\ref{sec:dq}.
+Figure~\ref{fig:previews} shows a few frames from v2. All episodes can be watched in the LeRobot Dataset
+Visualizer~\cite{lerobotviz}:
+\url{https://huggingface.co/spaces/lerobot/visualize_dataset?dataset=phy-ai-11/cutlery-arrangement&episode=0}
+\todo{check the link once the dataset is public}. The coverage figures from the inspection tool are in
+Section~\ref{sec:dq}.
 \begin{figure}[!htbp]
 \centering
-\includegraphics[width=0.42\linewidth]{v2_previews.png}
+\includegraphics[width=0.85\linewidth]{v2_previews.png}
 \caption{Preview frames of v2 episodes (front and wrist cameras), produced when the dataset is published.}
 \label{fig:previews}
 \end{figure}
@@ -196,22 +203,20 @@ provided inspection tool are in Section~\ref{sec:dq}.
 \section{Policy Training}
 % =====================================================================
 \subsection{Model architecture}
-We use \textbf{ACT} (Action Chunking with Transformers)~\cite{act} from LeRobot~\cite{lerobot}, with LeRobot's
-default architecture. Each camera image goes through a ResNet-18 backbone (ImageNet weights); the image
-features, the robot state and a latent style variable are encoded by a 4-layer transformer encoder
-($d_\text{model}=512$, 8 heads, feed-forward 3200, dropout 0.1). A 1-layer decoder outputs a chunk of 100
-future actions. During training a conditional VAE encoder infers the 32-D latent from the action chunk; at test
-time the latent is zero. ACT does not read the task text. With a single, fixed task rule this does not limit
-it, because the instruction never changes what must be done. The architecture is unchanged.
+We used \textbf{ACT} (Action Chunking with Transformers)~\cite{act} from LeRobot~\cite{lerobot} with its default
+settings, and did not change the architecture. In short, each camera image goes through a ResNet-18, and a
+transformer (4 encoder layers, 1 decoder layer, width 512) turns the image features and the robot state into
+the next 100 actions at once. During training, ACT also learns a small ``style'' variable with a VAE, which is
+set to zero at test time. ACT ignores the task text, but that is not a problem here, because the instruction
+always asks for the same thing.
 
 \input{diffusion/method}
 
 \subsection{Training procedure}
-Policies are trained from scratch with \texttt{lerobot-train}, launched by our wrapper
-\texttt{scripts/exp/train.sh}. The wrapper pins the dataset revision and records it, the git commit and the
-full command in a manifest, so every checkpoint can be traced back to its data and code. Each run used one GPU
-(Table~\ref{tab:hparams}) and was logged to Weights \& Biases~\cite{wandb}.
-
+We trained all models from scratch with LeRobot's training command, started through a small script of ours,
+\texttt{scripts/exp/train.sh}. It writes down which dataset version, git commit and command each run used, so
+we can always tell which data a checkpoint came from. Each run used one GPU (Table~\ref{tab:hparams}) and was
+logged to Weights \& Biases~\cite{wandb}.
 \begin{table}[!htbp]
 \centering\small
 \begin{tabularx}{\linewidth}{lXX}
@@ -240,25 +245,25 @@ the last one is evaluated.}
 \section{Experimental Results}
 % =====================================================================
 \subsection{Data quality analysis}\label{sec:dq}
-\paragraph{Generalization axes and specs.} We wrote specs for all three axes (\texttt{my\_specs/cutlery\_arrangement/}):
+\paragraph{Generalization axes and specs.} We wrote specs for all three axes (in \texttt{my\_specs/}):
 \begin{itemize}
-\item \textbf{Object pose.} Knife area $x\in[6.88,7.02]$, $y\in[3.08,3.22]$; fork area $x\in[6.98,7.12]$,
-$y\in[2.98,3.12]$; $3\times3$ cells each, $\ge3$ episodes per cell. \emph{Rationale:} the areas are the official
-evaluation ranges plus 2\,cm on each side, so every evaluation start falls in a covered cell even if the policy
-or the private test is slightly off. Cells of about 4.7\,cm are close to the error that still leads to a missed
-grasp (Section~\ref{sec:beyond}).
-\item \textbf{Image augmentation (lighting).} Intensity 2500--8000, colour temperature 3000--6500\,K,
-$4\times3$ bins, $\ge5$ episodes per bin. \emph{Rationale:} the evaluation samples this range; five episodes per
-bin is cheap because lighting does not change the motion.
-\item \textbf{Object property.} Each piece must be seen with both references, by name and by colour, in $\ge10$
-episodes. \emph{Rationale:} the task text uses both forms at random.
+\item \textbf{Object position.} We split the area where each piece can start into $3\times3$ cells and want at
+least 3 episodes in each cell. We made the area the official range plus 2\,cm on every side (knife
+$x$ 6.88--7.02, $y$ 3.08--3.22; fork $x$ 6.98--7.12, $y$ 2.98--3.12), so that even if the private test is a bit
+different, its starts should still be covered. Each cell is about 4.7\,cm wide, which is close to how far off a
+piece can be before the policy misses it (Section~\ref{sec:beyond}).
+\item \textbf{Lighting.} Intensity 2500--8000 and colour temperature 3000--6500\,K, in $4\times3$ bins with at
+least 5 episodes each. This is the range the evaluation uses, and since the lighting does not change the motion,
+a few episodes per bin are enough.
+\item \textbf{Object property.} Each piece should be called by its name and by its colour in at least 10
+episodes each, because the task text uses both at random.
 \end{itemize}
 
-\paragraph{Verification results.} Table~\ref{tab:verify} summarizes \texttt{verify} on both datasets and
-\texttt{compare} against the official rollouts. v1 met none of its object-pose
-cells: no evaluation start lay inside v1's coverage (Fig.~\ref{fig:v1cov}). Its lighting met only 2 of 12
-bins, and the pieces were named by colour in only one episode. v2 meets every spec (Fig.~\ref{fig:v2cov}), and all 50 official starts are in distribution on every axis.
-
+\paragraph{Verification results.} When we ran the check on v1, the problem was obvious (Table~\ref{tab:verify},
+Fig.~\ref{fig:v1cov}): v1 did not cover a single knife or fork cell, so none of the 50 official starts was
+anywhere near our data. Its lighting covered only 2 of the 12 bins, and the pieces were called by their colour in
+only one episode. In other words, v1's failure was visible before we trained it. v2 meets every spec
+(Fig.~\ref{fig:v2cov}), and all 50 official starts lie inside its coverage.
 \begin{table}[!htbp]
 \centering\small
 \begin{tabular}{lcc}
@@ -289,21 +294,23 @@ Success in / out of distribution & -- / 0/50 & 49/50 / -- \\
 \end{figure}
 
 \paragraph{Success within and beyond coverage.}\label{sec:beyond}
-Because v2 covers every official start, the official evaluation alone cannot tell how a policy behaves outside
-the data. We therefore built a fixed \textbf{generalization test} (Section~\ref{sec:gentest}) whose starts lie
-beyond v2's coverage on one axis at a time, and ran it for every policy.
+With v1, every official start was outside the data, and every episode failed (0/50). With v2, every official
+start is inside the data, and 49 of 50 succeeded. Because v2 covers all of them, the official evaluation cannot
+tell us what happens outside our data, so we built the generalization test in Section~\ref{sec:gentest}, which
+moves one thing at a time outside v2's range.
 
-\paragraph{Is the data sufficient?} For the official evaluation, yes: v2 reaches 98--100\%. For positions
-well beyond the recorded range and for a swapped layout, no (Section~\ref{sec:gentest}). For scale: computing
-with inverse kinematics where the Franka can grasp a piece lying on this table (hand pointing down) gives about
-0.64\,m$^2$; the official start ranges cover 3.0\% of it and v2's recording ranges 3.9\%. We stop the data
-iterations at v2 and discuss what a further iteration would need in Section~\ref{sec:limits}.
-
+\paragraph{Is the data sufficient?} For the official evaluation, v2 is clearly enough (98--100\%). For positions
+far outside it and for a swapped layout, it is not (Section~\ref{sec:gentest}). To put this in perspective, we
+computed with inverse kinematics where on the table the Franka can reach down and grasp a piece: about
+0.64\,m$^2$. The official start areas are only 3.0\% of that, and our v2 recording areas 3.9\%. We decided to
+stop at v2, and we discuss what a next version would need in Section~\ref{sec:limits}.
 \subsection{Quantitative and qualitative results}\label{sec:results}
-\paragraph{Training.} Figure~\ref{fig:loss} shows the training loss. Both runs converge smoothly with no
-instability. v2's loss is slightly higher at equal steps (more varied positions and lighting) and keeps
-decreasing slowly to 0.034 at 100k. Training loss does not tell whether a policy works: v1 reached a lower loss
-(0.038 at 50k) yet scored 0/50, because its data did not cover the evaluation.
+\paragraph{Training.} Figure~\ref{fig:loss} shows the training loss. Both runs went down smoothly without any
+spikes. v2's loss is a bit higher at the same step, probably because its positions and lighting vary more, and
+it was still slowly going down at 100k steps (0.034). The loss does not tell you whether the policy works,
+though: v1 actually reached a lower loss (0.038 at 50k) and still failed every test episode, because its data
+was in the wrong place.
+
 \input{diffusion/training}
 \begin{figure}[!htbp]
 \centering
@@ -313,20 +320,20 @@ panel: its loss is on a different scale).}}
 \label{fig:loss}
 \end{figure}
 
-\paragraph{Evaluation metrics.} Besides the official success check, every rollout episode gets metrics that we
-added (\texttt{eval\_metrics.py}): they are read from the simulator state and never shown to the policy, and they
-do not change the rollout. \emph{Stage} (0 nothing lifted, 1 a piece lifted, 2 one piece lying in its square, 3
-one placed and the other lifted, 4 both placed); per piece whether it was \emph{lifted} ($>2$\,cm) and whether it
-ends \emph{placed} (lying in its square, released); its final distance from its square; the time to success; and
-for a failure the first \emph{failure reason} that applies: \texttt{wrong\_side} (a piece ends in the other
-piece's square), \texttt{never\_grasped} (a piece outside its square was never lifted), \texttt{dropped} (released
-more than 5\,cm from its square), \texttt{imprecise} (released near its square but outside it), \texttt{timeout}
-(still held or moving at 40\,s). Success rates are given with 95\% Wilson intervals, and \texttt{compare} splits
-them into starts inside and outside the dataset's coverage. These metrics explain the failures in
-Section~\ref{sec:gentest} and showed that the knife is still held at the end of every successful episode.
+\paragraph{Evaluation metrics.} The official check only says success or failure, so we added our own metrics to
+every test episode to understand \emph{why} an episode failed. They are read from the simulator and are never
+given to the policy. For each piece we record whether it was lifted (more than 2\,cm), whether it ended up lying
+in its square, and how far from its square it ended. Each episode also gets a stage, from 0 (nothing lifted) to 4
+(both pieces placed), and a failed episode gets the first reason that applies: a piece ended in the other
+piece's square (\texttt{wrong\_side}), a piece was never picked up (\texttt{never\_grasped}), a piece was dropped
+more than 5\,cm from its square (\texttt{dropped}), a piece was let go near its square but outside it
+(\texttt{imprecise}), or a piece was still held or moving at 40\,s (\texttt{timeout}). Success rates come with
+95\% Wilson intervals. These metrics are how we found out how the policy fails in Section~\ref{sec:gentest}, and
+also that the knife is still in the gripper at the end of every successful episode.
 
-\paragraph{Success rate.} We evaluate with \texttt{scripts/rollout.py} and the unchanged official eval file:
-$N=50$ rollouts, seed 42, 4 parallel environments, success as defined in Section~1.
+\paragraph{Success rate.} We ran 50 episodes of the official evaluation for each policy, with the unchanged eval
+file, seed 42 and 4 environments in parallel (Table~\ref{tab:main}). The v1 policy failed all 50, and in 47 of
+them it did not even lift anything. The v2 policy succeeded 49 times; the one failure was a dropped fork.
 \begin{table}[!htbp]
 \centering\small
 \begin{tabular}{lccl}
@@ -338,25 +345,24 @@ ACT v1 (50k) & 0/50 (0\%) & 0--7\% & 50 never grasped (47 lifted nothing)\\
 Diffusion Policy v2 (\dpEvalSteps{}) & \dpOfficial{} & \dpOfficialCI{} & \dpOfficialFail{} \\
 \bottomrule
 \end{tabular}
-\caption{Official evaluation. Both rows use the same code (after the course's simulator fixes:
-joint damping, per-episode seeding), seed and starts. Repeating v2 with 1 parallel environment gave 50/50; only
-one episode changed.}
+\caption{Official evaluation, 50 episodes each, with the same code (after the course's simulator fixes),
+seed and starting positions. When we ran v2 again with only one environment, it got 50/50; just one episode
+changed.}
 \label{tab:main}
 \end{table}
 \input{diffusion/results}
 
-\paragraph{Action horizon.} ACT predicts 100 actions and by default executes all of them
-before predicting again. Executing only 50 or 25 (same checkpoint) gave 50/50 and 47/50 on the official
-evaluation but 26/30 and 19/30 on a 30-start stress test with one piece or the light 0.5--4\,cm (or out of
-range) beyond the recording range (default: 49/50 and 28/30), and was slower (median 24.1 and
-25.3\,s vs 23.3\,s): re-planning more often makes the policy hesitate between grasp targets beyond the recorded
-range. We keep 100.
+\paragraph{Action horizon.} ACT predicts 100 actions at once and normally carries out all of them before it
+looks again. We wondered whether re-planning more often would help, so we also tried executing only 50 or 25
+actions with the same checkpoint. On the official evaluation this made little difference (50/50 and 47/50,
+compared with 49/50). But on a 30-start stress test, with a piece or the light slightly outside our data, it got
+worse (26/30 and 19/30, compared with 28/30), and the episodes took longer (median 24.1 and 25.3\,s instead of
+23.3\,s). Re-planning more often made the policy hesitate between grasp targets. So we kept 100.
 
-\paragraph{Qualitative.} Figure~\ref{fig:rollout} shows a successful rollout. The policy follows the state
-machine's strategy: fork first, then knife. In all successful episodes the knife was still in the gripper
-when the episode ended, because the episode ends as soon as both pieces are inside their squares. This is
-allowed by the success criterion (Section~1).
-
+\paragraph{Qualitative.} Figure~\ref{fig:rollout} shows a successful episode. The policy does it the same way as
+the state machine: fork first, then the knife. In every successful episode the knife was still in the gripper
+when the episode ended. This is because the episode stops as soon as both pieces are in their squares, which the
+success check allows (Section~1).
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{rollout_success_row.jpg}
@@ -409,78 +415,80 @@ G3 72--100\%, G4 0--28\%.}
 \label{fig:gen}
 \end{figure}
 
-\paragraph{Protocol.} The test is a fixed list of 80 starts (\texttt{exp/generalization/cutlery\_arrangement.jsonl},
-built by \texttt{scripts/exp/make\_generalization\_starts.py}, seed 0), run with \texttt{eval.sh --gen}: the
-unchanged official eval file and success check, evaluation seed 42, 4 parallel environments, the policy's
-default action horizon, and the same list for every policy. Each start moves \emph{one} condition beyond v2's
-recording range and keeps everything else inside it, so a failure can be attributed to that condition. Every
-start is checked to be within the arm's reach ($\le0.79$\,m from the base) and free of overlaps (knife and fork
-at least 1\,cm apart, off the plate, not already in a target square). The plate stays at its fixed position, as
-in the official task. The instruction wording (G5) needs no extra runs: the official evaluation already draws
-it at random.
-
-
+\paragraph{How the test works.} We made a fixed list of 80 starting positions and ran every policy on exactly
+the same list, with the unchanged eval file, seed 42 and 4 parallel environments. Each start moves only
+\emph{one} thing outside v2's range and keeps everything else inside, so when an episode fails, we know what
+caused it. We checked that every start is still within the arm's reach (at most 0.79\,m from the base) and that
+the pieces do not overlap, are not on the plate and are not already in a target square. The plate stays where it
+is, like in the official task. For the instruction (G5) we did not need extra runs, because the official
+evaluation already picks the wording at random. The list and the script that made it are in the repository
+(\texttt{exp/generalization/}).
 
 \Needspace{6\baselineskip}
-\paragraph{Results (ACT v2).}
-\begin{itemize}
-\item \textbf{Appearance generalizes.} Lighting outside the recorded range (G3, 10/10) and either form of the
-instruction (G5) do not affect the policy.
-\item \textbf{Position degrades with distance.} A few centimetres beyond the range most starts still succeed (G1,
-25/30); 4--8\,cm beyond, most fail (G2, 7/30). Almost all failures are \texttt{never\_grasped}: the hand comes
-down where the piece lies in the training data and misses it (Fig.~\ref{fig:probe}). The fork moved sideways
-($+x$) is the weakest direction (6/10 near, 0/10 far), although these starts are well within reach
-(at most 0.78\,m from the base). Pieces moved towards the robot ($-y$) are the easiest.
-\item \textbf{The layout is memorized} (G4, 0/10; 9 \texttt{never\_grasped}, 1 dropped). In 6 episodes the
-policy put one piece in its correct square, and no piece went to the wrong side, so it does recognize a piece
-once grasped; but it reaches to the \emph{places} where the pieces lie in the data and takes whatever is there,
-and then never finds the other piece (Fig.~\ref{fig:swap}).
-\end{itemize}
-In short, the policy generalizes in appearance but not in position: it reproduces where the pieces were
-recorded. A smaller earlier probe also showed that moving the plate 4--8\,cm sideways breaks grasping of pieces
-that did not move (3/8), i.e.\ the plate serves as a landmark; the plate is fixed in the task, so this is not part
-of the test.
+\paragraph{Results (ACT v2).} \textbf{Appearance generalizes.} Lighting was no problem at all: 10 of 10 succeeded (G3), and it did not matter
+whether the task text named the pieces or used their colours (G5).
+
+\textbf{Position degrades with distance.} If a piece was only a few centimetres outside our data, most episodes still
+worked (G1, 25 of 30), but 4--8\,cm outside, most failed (G2, 7 of 30). Almost every failure looked the same: the
+hand came down where the piece usually lies in the data and grabbed nothing (Fig.~\ref{fig:probe}). The fork
+moved sideways was the hardest case (6 of 10 near, 0 of 10 far), even though it was well within reach, while
+pieces moved towards the robot were the easiest.
+
+\textbf{The layout is memorized.} Swapping the knife and fork failed every time (G4, 0 of 10; 9 never grasped, 1 dropped). What we found
+interesting is that in 6 of these episodes the policy still put one piece in its correct square, and it never
+put a piece on the wrong side. So once it has a piece in the hand, it knows what it is holding. But it reaches
+for the \emph{places} where the pieces lie in the data, takes whatever is there, and then never finds the other
+piece (Fig.~\ref{fig:swap}).
+
+\textbf{In short}, the policy copes with changes in how things look, but not in where they are: it repeats where the
+pieces were recorded. In an earlier, smaller probe we also moved the plate 4--8\,cm sideways, and then only 3 of
+8 episodes succeeded, even though the pieces had not moved, so the policy seems to use the plate as a landmark.
+The plate is fixed in the task, so we left this out of the test.
+
 \input{diffusion/gentest}
 
 \subsection{Data iterations}\label{sec:next}
-\textbf{v1 $\rightarrow$ v2.} Verification showed zero overlap with the evaluation. We moved the ranges, fixed
-the state machine, and wrote specs that match the evaluation: \textbf{0\% $\rightarrow$ 98\%} on the official
-evaluation. We stopped at v2; the generalization gaps that remain are discussed as limitations.
+To sum up the iteration: the verification showed that v1 did not overlap the evaluation at all, so we moved the
+ranges, fixed the state machine and wrote specs that match the evaluation, and the success rate went from
+\textbf{0\% to 98\%}. We stopped at v2 and treat the remaining gaps as limitations.
 
 \input{advanced/evaluation}
 
 % =====================================================================
 \section{Discussion}
 % =====================================================================
-\begin{itemize}
-\item \textbf{Verify against the evaluation before training.} v1's failure was visible in the verification
-before any training: none of its cells overlapped the evaluation. A spec derived from the evaluation's ranges
-would have caught it.
-\item \textbf{The demonstrator limits the data.} The original state machine failed at the evaluation's positions,
-so data there was simply missing. Per-attempt logs and videos were the most useful debugging tool.
-\item \textbf{High in-distribution success hides memorization.} 98\% on the official evaluation said nothing
-about generalization; only starts beyond the data (stress and generalization tests) revealed it.
-\item \textbf{Know what the metric measures.} The success check ignores height and release; we added our own
-per-object metrics (lifted, placed, failure reason) and confirmed the intended criterion with the TAs.
-\item \textbf{Infrastructure.} Reproducible scripts (dataset versions with provenance, training manifests,
-fixed evaluation start lists, W\&B sections per evaluation type) let three people record in parallel on
-different machines and keep every result traceable.
-\end{itemize}
+Looking back, the biggest lesson is that we could have seen v1's failure before training it at all: the
+verification already showed that none of its cells overlapped the evaluation. If we had written our specs from
+the evaluation's ranges from the start, they would have caught it.
+
+The second thing we learned is that the demonstrator decides what data you can get. The original state machine
+simply failed at the evaluation's positions, so there was no good data there. The per-attempt logs and videos
+were the most useful debugging tool we had.
+
+Third, a high success rate on the official evaluation can hide memorization. 98\% told us nothing about
+generalization; we only saw it once we tried starts outside the data.
+
+We also learned to check what a metric actually measures. The success check ignores height and release, so we
+added our own metrics and asked the TAs to make sure we understood the criterion. Finally, the scripts we wrote
+for dataset versions, training and evaluation let three of us record in parallel on different machines and
+still know where every result came from.
 
 \subsection{Limitations and future work}\label{sec:limits}
 \begin{itemize}
-\item \textbf{Position is memorized, not perceived.} With absolute joint targets and ranges a few centimetres
-wide, the policy learned the recorded positions and the layout (knife always left of the fork), and uses the
-plate as a landmark. A further data iteration would let both pieces start anywhere in one shared area, about
-half the time swapped, with the pick order fixed by object (fork first), so that the policy has to recognize the
-pieces; and cover a wider area sparsely (small cells with a few episodes each, some inner cells left empty as an
-interpolation test). The state machine must first be checked on such starts (its side-by-side fix assumes the
-knife on the left).
-\item \textbf{Action representation.} End-effector motion relative to the current pose, instead of absolute joint
-targets, might transfer better across positions; it needs policy and deployment changes beyond our schedule.
-\item \textbf{Release.} Successful episodes end with the knife still in the gripper. The criterion allows it,
-but a real deployment would require setting the knife down.
-\item \textbf{Statistics.} One evaluation seed; test groups of 10--30 starts have wide confidence intervals (e.g. 0--28\% for 0/10).
+\item \textbf{The policy remembers positions instead of seeing the pieces.} Since our positions only vary by a
+few centimetres and the actions are absolute joint targets, the policy learned the recorded positions and the
+layout (knife always left of the fork), and it also uses the plate as a landmark. If we did another round, we
+would let both pieces start anywhere in one shared area, swapped about half the time, and always pick up the
+fork first, so the policy has to tell the pieces apart. We would also spread the data more thinly over a wider
+area, maybe leaving some cells empty on purpose to test whether it can fill in the gaps. Before that, the state
+machine would need to be checked on such starts, because its side-by-side fix assumes the knife is on the left.
+\item \textbf{Action representation.} Moving the hand relative to where it is now, instead of absolute joint
+targets, might transfer better to new positions, but that needs changes to the policy and the deployment that
+we did not have time for.
+\item \textbf{Release.} In successful episodes the knife is still in the gripper at the end. The check allows
+this, but a real robot would have to put it down.
+\item \textbf{Statistics.} We used one evaluation seed, and the test groups only have 10--30 starts, so their
+confidence intervals are wide (for example 0--28\% for 0/10).
 \end{itemize}
 
 \input{advanced/discussion}
@@ -492,13 +500,20 @@ but a real deployment would require setting the knife down.
 \small
 \begin{tabularx}{\linewidth}{lXr}
 \toprule
-Member & Tasks & Share \\
+Student ID & Tasks & Share \\
 \midrule
-\todo{name (yew02)} & \todo{pipeline, state machine fixes, v1/v2 recording, training, evaluation, analysis, report} & \todo{\%} \\
-\todo{name (shem004)} & \todo{v2 recording (3 contributions, 233 episodes)} & \todo{\%} \\
-\todo{name (yuting)} & \todo{v2 recording (79 episodes), video review (knife released too high)} & \todo{\%} \\
-\todo{name} & \todo{Diffusion Policy training and evaluation} & \todo{\%} \\
-\todo{name} & \todo{\advtag{} marker-into-tray task: environment, state machine, verifier extension, training, evaluation} & \todo{\%} \\
+% Task drafts from the project history, to be matched to the IDs below:
+%   pipeline, state machine fixes, v1/v2 recording, training, evaluation, analysis, report (yew02)
+%   v2 recording (3 contributions, 233 episodes) (shem004)
+%   v2 recording (79 episodes), video review (knife released too high) (yuting)
+%   Diffusion Policy training and evaluation
+%   [Advanced] marker-into-tray task: environment, state machine, verifier extension, training, evaluation
+315551006 & \todo{tasks} & \todo{\%} \\
+315552801 & \todo{tasks} & \todo{\%} \\
+315551182 & \todo{tasks} & \todo{\%} \\
+315551005 & \todo{tasks} & \todo{\%} \\
+410264007 & \todo{tasks} & \todo{\%} \\
+314581013 & \todo{tasks} & \todo{\%} \\
 \midrule
  & Total & 100\% \\
 \bottomrule
