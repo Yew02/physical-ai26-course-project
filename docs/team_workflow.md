@@ -344,6 +344,8 @@ rarely edit the same lines:
 3. Push and open a pull request into `main`. GitHub Actions ("Report PDF") compiles the report
    for every push that touches `report/`; download the PDF from the run's page under Artifacts
    (`report-pdf`). The run also prints the page count and the number of TODOs left.
+   The latest PDF of `main` is always on the release **report-latest** (repository page → Releases)
+   as `11_cp_report.pdf`.
 4. To build locally (optional): `latexmk -pdf main.tex` in `report/` (TeX Live or MiKTeX).
    `main.pdf` and the build files are not committed.
 

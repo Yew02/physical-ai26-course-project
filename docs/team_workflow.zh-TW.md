@@ -317,6 +317,7 @@ episodes = [r for r in map(json.loads, open(f"wandb_files/{f.name}")) if r.get("
    需要改 `main.tex` 時，請找維護者，或在 pull request 裡說明。
 3. push 後開 pull request 到 `main`。只要 push 有動到 `report/`，GitHub Actions（「Report PDF」）
    就會編譯報告；PDF 在該次執行頁面的 Artifacts（`report-pdf`）下載。執行結果也會印出頁數和剩下的 TODO 數量。
+   `main` 最新的 PDF 一律放在 release **report-latest**（repo 頁面 → Releases），檔名是 `11_cp_report.pdf`。
 4. 想在本機編譯（非必要）：在 `report/` 執行 `latexmk -pdf main.tex`（TeX Live 或 MiKTeX）。
    `main.pdf` 和編譯產生的檔案不會 commit。
 
