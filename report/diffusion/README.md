@@ -13,23 +13,29 @@ removed before submission.
 | `results.tex` | 4 Results: after the official evaluation table |
 | `gentest.tex` | 4 Results: generalization test, after the ACT v2 results |
 
-## Where the numbers come from
+## Results in this draft
 
-1. Official evaluation:
-   `scripts/exp/eval.sh --task cutlery_arrangement --run <diffusion run> --num_envs 4`
-   writes `outputs/eval/<run>/<label>/report.md` (success, 95% CI, failure reasons). It also logs to W&B
-   (section `eval/<label>`).
-2. Generalization test: the same command with `--gen` (add `--reuse` if the official eval was already run).
-   Per-group results are in `<label>/gen/report.md` and in W&B (section `eval_gen/<label>`).
-   Groups: G1 near, G2 far (split knife -x / fork +x / fork -y), G3 lighting, G4 swapped.
-   G5 (instruction) is read from the official run: success by name / by colour.
-3. Figures (`../scripts/make_figures.py`):
-   - Generalization bars: put the five (successes, runs) pairs into `POLICIES["Diffusion v2"]`,
-     in the order Control, G1, G2, G3, G4.
-   - Loss curve: add the run's training loss to `../figures/train_history.json`
-     (same format as the ACT entries) and add a panel for it; Diffusion loss is on a different scale.
-   Run: `uv run --with matplotlib python report/scripts/make_figures.py`.
-   Then remove the `\todo` in the two figure captions in `main.tex`, or ask whoever maintains `main.tex`.
+The run is `cutlery_diffusion_v2_381eps_20261217_222437`, checkpoint 100000.
+Training settings come from the checkpoint's `pretrained_model/train_config.json`.
+The loss and training duration come from the training run's W&B output log.
+
+`Script/eval_after_381.sh` recorded 50 official and 80 fixed generalization episodes.
+Under `outputs/eval/<run>/100000_seed42/`, the inputs are `official/rollout.jsonl`
+and `gen/rollout.jsonl`. G5 groups the official episodes by instruction wording.
+The combined `report.txt` and `report.json` include the coverage comparison.
+
+Coverage was computed separately with `scripts/store.py` (ingest, verify, compare)
+using `my_specs/cutlery_arrangement/*.ttl` and the checkpoint's dataset root
+`datasets/phy-ai-11/cutlery-arrangement@v2_backup_381eps_20261215_101410` (381 episodes).
+The verifier checks the directory suffix against the repo ID
+`phy-ai-11/cutlery-arrangement`, so the backup suffix triggers a warning.
+The local path matches the training configuration. See `official/compare.txt`
+and `official/verify.txt`. The three plots in `diffusion/figures/` are copies
+of the official comparison plots. Fork x counts use the three equal bins
+between 6.98 and 7.12 m specified by the position grid.
+
+The shared ACT loss and generalization charts in `main.tex` still have pending
+Diffusion panels. The Diffusion results appear in the tables and text.
 
 Build: `latexmk -pdf main.tex` in `report/`, or download the PDF that GitHub Actions builds for every push.
 The whole report must fit in 15 pages.

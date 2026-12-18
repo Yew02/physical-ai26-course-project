@@ -212,6 +212,11 @@ always asks for the same thing.
 
 \input{diffusion/method}
 
+\paragraph{Action horizons.}
+We used the default action horizons provided by LeRobot for both policies. ACT predicts and executes
+100 actions without temporal ensembling, while Diffusion Policy predicts 16 actions and executes
+eight before replanning.
+
 \subsection{Training procedure}
 We trained all models from scratch with LeRobot's training command, started through a small script of ours,
 \texttt{scripts/exp/train.sh}. It writes down which dataset version, git commit and command each run used, so
@@ -314,9 +319,10 @@ was in the wrong place.
 \input{diffusion/training}
 \begin{figure}[!htbp]
 \centering
-\includegraphics[width=0.62\linewidth]{train_loss.pdf}
-\caption{Training loss (L1 + KL) of ACT on v1 and v2 (W\&B). \todo{Diffusion Policy loss curve (separate
-panel: its loss is on a different scale).}}
+\includegraphics[width=.495\linewidth]{train_loss.pdf}\hfill
+\includegraphics[width=.495\linewidth]{diffusion_loss.pdf}
+\caption{Training loss (L1 + KL) of ACT on v1 and v2 (W\&B). The right panel shows the
+noise-prediction MSE for Diffusion Policy on v2. Each panel uses its own logarithmic scale.}
 \label{fig:loss}
 \end{figure}
 
@@ -409,9 +415,8 @@ G3 72--100\%, G4 0--28\%.}
 
 \begin{figure}[!htbp]
 \centering
-\includegraphics[width=0.55\linewidth]{generalization.pdf}
-\caption{Generalization test, success rate per group. \todo{Add the Diffusion Policy bars
-(\texttt{report/scripts/make\_figures.py}).}}
+\includegraphics[width=0.74\linewidth]{generalization.pdf}
+\caption{Generalization test, success rate per group.}
 \label{fig:gen}
 \end{figure}
 
