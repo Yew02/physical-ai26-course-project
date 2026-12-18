@@ -473,9 +473,11 @@ were the most useful debugging tool we had.
 Third, a high success rate on the official evaluation can hide memorization. 98\% told us nothing about
 generalization; we only saw it once we tried starts outside the data.
 
-We trained both policies on the same v2 data. ACT succeeded in 49 of the 50 official episodes,
-while Diffusion Policy succeeded in 18 and often failed to pick up the fork. After seeing this
-gap, we focused most of our remaining work on ACT.
+We trained both policies on the same v2 data and evaluated them on the same starts. ACT succeeded in 49 of
+the 50 official episodes, while Diffusion Policy succeeded in 18 and often failed to pick up the fork. Both were
+trained once with LeRobot's default settings for each policy, and these defaults differ: ACT starts from an
+ImageNet-pretrained ResNet-18, while Diffusion Policy trains its ResNet-18 from scratch. The comparison is
+therefore between these default configurations rather than between the two methods in general.
 
 We also learned to check what a metric actually measures. The success check ignores height and release, so we
 added our own metrics and asked the TAs to make sure we understood the criterion. Finally, the scripts we wrote
@@ -535,7 +537,7 @@ Student ID & Tasks & Share \\
 \todo{make the Hugging Face repositories public before submission and check the links logged out.}
 \begin{itemize}
 \item Datasets: \url{https://huggingface.co/datasets/phy-ai-11/cutlery-arrangement} (revisions \texttt{v1}, \texttt{v2}).
-\item Diffusion Policy checkpoint (v2, 100k, upload pending):
+\item Diffusion Policy checkpoint (v2, 100k):
 \url{https://huggingface.co/phy-ai-11/cutlery_diffusion_v2_381eps_20261217_222437}.
 \item Best checkpoint (ACT v2, 100k): \url{https://huggingface.co/phy-ai-11/cutlery_arrangement_act_v2_s1000_20261213-2022}.
 \input{advanced/resources}

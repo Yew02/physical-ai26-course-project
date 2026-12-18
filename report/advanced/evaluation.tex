@@ -1,62 +1,75 @@
 % ---- Advanced Level: Performance Evaluation (spec 6.3, item 4, "(Advanced) Performance Evaluation") ----
+% Text from the second draft (advanced-level-part.pdf), "Data and Verification" and "Results and Discussion".
 \subsection{\advtag{} Performance evaluation}\label{sec:adv-eval}
 \paragraph{Evaluation criteria and configuration.} For testing, we made our own evaluation file where the
 marker can be turned up to $90^\circ$ in either direction and the lighting varies like in the entry level
-evaluation, with a fixed seed, so both models were tested on the exact same 60 starting positions. An episode
+evaluation, with a fixed seed so every model was tested on the exact same 60 starting positions. An episode
 succeeds when the marker lies in the tray within $15^\circ$ of the tray's direction (Section~\ref{sec:adv-task}).
 \todo{Evaluation file name, seed, position and lighting ranges, episode time limit, number of parallel envs.}
 \todo{Rationale: why $\pm90^\circ$, why $15^\circ$ tolerance, why 60 episodes.}
 
-\paragraph{Verification tool extension.} To see whether we had enough data, we added a check to the verifier
-that also checks rotation, on top of the existing position check. For this, we save the starting angle of the
-marker in every recorded episode and every test episode. The check counts how many episodes start in each
-$30^\circ$ segment from $-90^\circ$ to $90^\circ$ and marks a segment as a gap if it has fewer than 5; for the
-test logs it also gives the success rate per segment.
+\paragraph{Verification tool extension.} For verification, we added a rotation check to the verifier to make
+sure every $30^\circ$ segment of the $180^\circ$ has enough data, which we set as at least 5 episodes. We also
+saved the marker's starting angle in the test logs, so the same check could show the success rate for every
+$30^\circ$ segment.
 \todo{Which files were extended (ontology / spec / SHACL / SPARQL / Python), and the spec file used.}
 
-\paragraph{Results.} After the first round, the check showed that 4 of the 6 segments had no episodes at all.
-After adding round 2, only the segment from $-60^\circ$ to $-30^\circ$ was still under the limit, with 4
-episodes.
+\paragraph{Results.} Another thing to note, when we trained our first ACT model, we had not yet received the
+damping fix from the TAs, and from the videos we collected, we could see that the model was somewhat shaky, and
+it failed all of the 7 test episodes we ran at first. After we received and implemented the fix, the videos
+generally seemed more stable and all the results in this section are from after this fix.
 
-After only training on the round 1 dataset, the results were not very impressive, which we somewhat expected.
-The robot succeeded in 16 of the 60 test episodes, and even in the two middle segments, where all of the round
-1 data was, it only succeeded in 7 of 19 (Table~\ref{tab:adv-results}). When the marker was turned between
-$-90^\circ$ and $-60^\circ$, it did not succeed a single time out of 11.
+After only training on the round 1 dataset, the results were not very impressive which we somewhat expected.
+We saw that the robot succeeded in 16 of the 60 test episodes, and even in the two middle segments, where all
+of the round 1 data was, it only succeeded in 7 of 19 (Table~\ref{tab:adv-results}).
 
 \begin{table}[!htbp]
 \centering\small
-\begin{tabular}{lcc}
+\begin{tabular}{lcrccc}
 \toprule
-Start rotation (degrees) & Round 1 & Both rounds \\
+ & Round 1 & \multicolumn{4}{c}{Both rounds} \\
+\cmidrule(lr){2-2}\cmidrule(lr){3-6}
+Start rotation (degrees) & ACT & Recorded episodes & ACT & SmolVLA & Diffusion Policy \\
 \midrule
-$-90$ to $-60$ & 0/11 & 10/11 \\
-$-60$ to $-30$ & 3/10 & 9/10 \\
-$-30$ to $0$ & 3/10 & 7/10 \\
-$0$ to $30$ & 4/9 & 7/9 \\
-$30$ to $60$ & 4/11 & 8/11 \\
-$60$ to $90$ & 2/9 & 7/9 \\
+$-90$ to $-60$ & 0/11 & 5 & 10/11 & 8/11 & 0/11 \\
+$-60$ to $-30$ & 3/10 & 4 & 9/10 & 4/10 & 0/10 \\
+$-30$ to $0$ & 3/10 & 26 & 7/10 & 3/10 & 1/10 \\
+$0$ to $30$ & 4/9 & 29 & 7/9 & 2/9 & 0/9 \\
+$30$ to $60$ & 4/11 & 6 & 8/11 & 6/11 & 0/11 \\
+$60$ to $90$ & 2/9 & 8 & 7/9 & 7/9 & 0/9 \\
 \midrule
-Total & 16/60 & 48/60 \\
+Total & 16/60 & 78 & 48/60 & 30/60 & 1/60 \\
 \bottomrule
 \end{tabular}
-\caption{\advtag{} Successful test episodes out of the test episodes in each segment of the marker's starting
-rotation.}
+\caption{\advtag{} Successful test episodes in each segment of the marker's starting rotation, and the recorded
+episodes in each segment after both rounds.}
 \label{tab:adv-results}
 \end{table}
 
 When we then also included the round 2 dataset, every one of the $30^\circ$ segments had between 70 and 91\%
-success, and 48 of the 60 test episodes succeeded in total. The segment from $-60^\circ$ to $-30^\circ$ even
-reached 9 out of 10, although it only had 4 episodes in the data and was marked as a gap by the check, so the
-limit of 5 might be a bit too strict.
+success rates, and 48 of the 60 test episodes succeeded in total.
 
-One explanation for the overall improvement could be that during round 2 we also doubled the amount of data, so
-there was simply more data to train on, not just more varied data. The two middle segments, which already had
-data in round 1, also went up from 7 of 19 to 14 of 19, so at least part of the improvement comes from this.
-Most of the outer segments went up more than that, but with only around 10 test episodes in each segment, the
-numbers for a single segment are quite uncertain.
+One explanation for the overall improvement could be that during round 2, we also doubled the amount of data,
+so there was also simply more data to train on, not just more varied. The two middle segments, which already had
+data in round 1, also went up from 7 of 19 to 14 of 19, so at least part of the improvement comes from the extra
+data. Most of the outer segments went up more than that, but with only around 10 test episodes in each segment,
+the numbers for a single segment are quite uncertain.
+
+To figure out which model would work best for this task, we trained SmolVLA and Diffusion Policy as well on the
+same dataset with both rounds, with the same 10,000 training steps, same seed etc. As seen in
+Table~\ref{tab:adv-results}, ACT ended up getting 48/60, SmolVLA got 30/60 and Diffusion Policy got 1/60.
+
+The performance drop off from ACT and SmolVLA to Diffusion Policy was quite drastic and unexpected. Our main
+theory is that 10,000 steps was simply not enough for the Diffusion Policy model to learn, as from the recorded
+videos we saw, it failed to even grab the marker in most of them.
+
+Even for the ACT and SmolVLA models, not all episodes were successful. One of the main places where SmolVLA
+failed often was the two middle segments between $-30^\circ$ and $30^\circ$, where the marker is only slightly
+rotated. This was kind of surprising to us as these two segments have 55 of the 78 recorded episodes. On the
+other hand, the segment with the fewest recorded episodes, which was $-60^\circ$ to $-30^\circ$ with only 4, was
+actually one of the segments where ACT did the best with 9 of 10, indicating that the models aren't just
+overfitting to the training data.
 
 \todo{Coverage figures from the extended check (episodes per segment, round 1 vs both rounds).}
-\todo{Failure analysis of the 12 failed episodes (grasp missed, wrong angle, marker not in tray, timeout) and
+\todo{Failure analysis of the 12 failed ACT episodes (grasp missed, wrong angle, marker not in tray, timeout) and
 1--2 screenshots.}
-\todo{Optional control that separates ``more data'' from ``more varied data'': e.g.\ round 1 recorded twice as
-long ($\pm20^\circ$, 78 episodes), if time allows; otherwise keep it as a limitation.}
