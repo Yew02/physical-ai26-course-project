@@ -15,16 +15,31 @@ plt.rcParams.update({"font.size": 9, "axes.edgecolor": INK2, "axes.labelcolor": 
 # 1. training loss
 h = json.loads((F / "train_history.json").read_text())
 fig, ax = plt.subplots(figsize=(5.2, 2.6))
-for name, color, label, dy in [("cutlery_arrangement_act_v1_s1000_20261204-1301", ORANGE, "ACT on v1 (50k steps)", -14),
-                               ("cutlery_arrangement_act_v2_s1000_20261213-2022", BLUE, "ACT on v2 (100k steps)", 6)]:
+for name, color, label in [("cutlery_arrangement_act_v1_s1000_20261204-1301", ORANGE, "ACT on v1 (50k steps)"),
+                               ("cutlery_arrangement_act_v2_s1000_20261213-2022", BLUE, "ACT on v2 (100k steps)")]:
     pts = sorted((s, l) for s, l in h[name]["loss"] if s is not None and l is not None)
     xs, ys = [s / 1000 for s, _ in pts], [l for _, l in pts]
-    ax.plot(xs, ys, color=color, lw=1.6)
-    ax.annotate(label, (xs[-1], ys[-1]), xytext=(4, dy), textcoords="offset points", color=INK, fontsize=8,
-                ha="right")
+    ax.plot(xs, ys, color=color, lw=1.6, label=label)
+ax.legend(loc="upper right", fontsize=8, frameon=False)
 ax.set_yscale("log"); ax.set_xlabel("training step (thousands)"); ax.set_ylabel("training loss (log)")
 ax.grid(True, color=GRID, lw=0.6); ax.set_axisbelow(True)
 fig.tight_layout(); fig.savefig(F / "train_loss.pdf"); fig.savefig(F / "train_loss.png", dpi=110); plt.close(fig)
+
+# Diffusion predicts noise, so its loss needs its own axis.
+pts = h["cutlery_diffusion_v2_381eps_20261217_222437"]["loss"]
+xs, ys = zip(*[(step / 1000, loss) for step, loss in pts])
+fig, ax = plt.subplots(figsize=(5.2, 2.6))
+ax.plot(xs, ys, color=ORANGE, lw=1.6, label="Diffusion Policy on v2 (100k steps)")
+ax.set_yscale("log")
+ax.set_xlabel("training step (thousands)")
+ax.set_ylabel("noise-prediction MSE (log)")
+ax.grid(True, color=GRID, lw=0.6)
+ax.set_axisbelow(True)
+ax.legend(loc="upper right", fontsize=8, frameon=False)
+fig.tight_layout()
+fig.savefig(F / "diffusion_loss.pdf")
+fig.savefig(F / "diffusion_loss.png", dpi=150)
+plt.close(fig)
 
 # 2. generalization test: success rate per group (outputs/eval/<run>/<label>/gen/rollout.jsonl).
 # Add a policy by adding its (successes, runs) per group; colours follow the policy, in this fixed order.
@@ -32,7 +47,7 @@ GROUPS = ["Control: official eval", "G1 near (0.5-4 cm beyond)", "G2 far (4-8 cm
           "G3 lighting beyond", "G4 knife/fork swapped"]
 POLICIES = {  # name -> colour, results per group (None = not run yet)
     "ACT v2": (BLUE, [(49, 50), (25, 30), (7, 30), (10, 10), (0, 10)]),
-    "Diffusion v2": (ORANGE, None),  # TODO: fill in from its gen run
+    "Diffusion v2": (ORANGE, [(18, 50), (2, 30), (4, 30), (2, 10), (0, 10)]),
 }
 shown = [(n, c, r) for n, (c, r) in POLICIES.items() if r is not None]
 fig, ax = plt.subplots(figsize=(5.4, 0.45 * len(GROUPS) * max(1, len(shown)) + 0.8))

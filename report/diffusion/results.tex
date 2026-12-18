@@ -1,2 +1,51 @@
-% ---- Diffusion Policy: Section 4, official evaluation (text after Table~\ref{tab:main}) ----
-\todo{Diffusion Policy: official result compared with ACT v2, main failure reasons, inference speed.}
+\paragraph{Diffusion Policy.}
+We also tried Diffusion Policy on the same 381 demonstrations. It succeeded in 18 of the 50
+official episodes, compared with 49 for ACT v2. When we looked at the 32 failures, we found
+that the robot mostly struggled to pick up the fork. In 27 episodes, it never lifted the fork
+by more than 2\,cm. In 22 of those, the knife still ended up in the right place, as in
+Figure~\ref{fig:dp-failure}. In the other five failures, the robot lifted both pieces but
+did not place them accurately enough.
+
+% Official episode 002, paired views at frames 165, 540 and 1170 (30 fps).
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.16563\linewidth]{diffusion/figures/episode_002_front_2.png}%
+\includegraphics[width=.16563\linewidth]{diffusion/figures/episode_002_2.png}\hfill
+\includegraphics[width=.16563\linewidth]{diffusion/figures/episode_002_front_3.png}%
+\includegraphics[width=.16563\linewidth]{diffusion/figures/episode_002_3.png}\hfill
+\includegraphics[width=.16563\linewidth]{diffusion/figures/episode_002_front_4.png}%
+\includegraphics[width=.16563\linewidth]{diffusion/figures/episode_002_4.png}
+\caption{Diffusion Policy v2, official episode 002 (front | wrist camera) at 5.5, 18 and 39\,s.
+The gripper misses the fork, then grasps the knife and places it to the right of the plate.
+The fork remains 27.5\,cm from its target.}
+\label{fig:dp-failure}
+\end{figure}
+
+We also noticed that where the fork started seemed to matter (Figure~\ref{fig:dp-coverage}).
+All 50 starts were covered by our training data, but the robot did not complete the task
+in any of the 16 episodes with the lowest fork $x$ positions. It succeeded in 7 of 19 episodes
+in the middle group and 11 of 15 in the highest. Other conditions varied too, so we cannot
+tell how much of the difference was due to the fork's position alone.
+
+\par\smallskip
+\noindent\begin{minipage}{\linewidth}
+\captionsetup{type=figure}
+\centering
+% Clip the training coverage panel already shown in Figure~\ref{fig:v2cov}.
+\begin{subfigure}[t]{.325\linewidth}
+\includegraphics[trim=518bp 0 0 0,clip,width=\linewidth]{diffusion/figures/object_pose__rollout__fork.png}
+\caption{Fork position}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{.325\linewidth}
+\includegraphics[trim=518bp 0 0 0,clip,width=\linewidth]{diffusion/figures/object_pose__rollout__knife.png}
+\caption{Knife position}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{.325\linewidth}
+\includegraphics[trim=518bp 0 0 0,clip,width=\linewidth]{diffusion/figures/image_augmentation__rollout__rect_light.png}
+\caption{Lighting}
+\end{subfigure}
+\caption{Diffusion Policy success rates at 100k training steps across 50 official evaluation episodes.
+Each cell shows the fraction of episodes in that bin in which both utensils reached their target regions.
+Green indicates higher success rates and red indicates lower rates.}
+\label{fig:dp-coverage}
+\end{minipage}\par
