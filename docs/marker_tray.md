@@ -85,3 +85,9 @@ python scripts/rollout.py \
     --device=cuda --enable_cameras --headless \
     --eval_rounds=60 --seed=42
 ```
+
+Each episode line of the rollout log also gets the per-episode metrics of `eval_metrics.py`, with the tray slot as
+the target area. The marker task has one object, so the stage is 0 (never lifted), 1 (lifted) or 2 (success). A failed
+episode whose marker ends at rest in the slot area gets the failure reason `misaligned`, because the marker then does
+not lie flat in the slot (tilted, or resting on the tray walls). `scripts/exp/eval_report.py` is still cutlery-only and
+does not count `misaligned`.

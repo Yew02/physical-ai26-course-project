@@ -1,6 +1,6 @@
 """Per-episode evaluation metrics: stage reached, final distance, failure reason, time to success.
 
-``scripts/rollout.py`` feeds the tracker the true object, plate and hand positions read from the
+``scripts/rollout.py`` feeds the tracker the true object, reference and hand positions read from the
 simulator before every step. They are only *read*: the policy never sees them, and no step, reset
 or setting of the environment changes (the rollout contract, docs/rollout.md §4). The result is
 written as the ``metrics`` field of each episode line of ``rollout.jsonl``:
@@ -9,10 +9,11 @@ written as the ``metrics`` field of each episode line of ``rollout.jsonl``:
 "failure_reason": "<reason>" | null,
 "time_to_success_s": t | null, "objects": {"<object>": {"lifted": bool, "placed": bool}}}``
 
-``final_offset_m`` is the object's final xy relative to the reference (the plate).
+``final_offset_m`` is the object's final xy relative to the reference (the plate, or the tray centre).
 
 Stage: 0 = nothing lifted, 1 = an object lifted, 2 = one object placed in its target square,
-3 = one placed and the other lifted, 4 = both placed (success). Either object may go first.
+3 = one placed and the other lifted, 4 = both placed (success). Either object may go first. A task with one
+object (the marker tray) only has stages 0 to 2.
 
 Failure reason of a failed episode, the first that applies, in ``FAILURE_REASONS`` order:
 
@@ -21,12 +22,16 @@ Failure reason of a failed episode, the first that applies, in ``FAILURE_REASONS
   (an object only pushed counts here);
 * ``dropped``: an object was released more than ``drop_m`` from its target square;
 * ``imprecise``: released near its target square but ends outside it;
-* ``timeout``: an object is still held, or still moving, when time runs out.
+* ``timeout``: an object is still held, or still moving, when time runs out;
+* ``misaligned``: only for targets with ``checks_alignment`` (the marker tray). Every object ends inside its
+  target area, not held and not moving, yet the success check fails: the marker does not lie flat in the slot
+  (tilted, or resting on the tray walls). A marker on the walls counts as lifted, so with the hand within
+  ``hold_m`` it counts as held and the episode is a ``timeout``.
 
 The final state is the one read before the episode's last step: Isaac Lab resets an env inside the
 step that ends it, so the state after that step is already the next episode's start.
 
-The task's target squares are taken from its success term (``TargetSquares.from_env_cfg``); a task
+The task's target areas are taken from its success term (``TargetSquares.from_env_cfg``); a task
 without one gets no metrics.
 """
 
@@ -36,7 +41,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-FAILURE_REASONS = ("wrong_side", "never_grasped", "dropped", "imprecise", "timeout")
+FAILURE_REASONS = ("wrong_side", "never_grasped", "dropped", "imprecise", "timeout", "misaligned")
 
 
 @dataclass(frozen=True)
@@ -54,17 +59,30 @@ THRESHOLDS = Thresholds()
 
 @dataclass(frozen=True)
 class TargetSquares:
-    """Target square of each object: centre as an xy offset from ``reference`` (an object), side ``2 * half_size``."""
+    """Target area of each object: centre as an xy offset from ``reference``.
 
-    reference: str
+    ``reference`` is a scene object, or a fixed xy in the env frame for a target that never moves (the marker tray).
+    ``half_size`` is one half side (a square) or the (x, y) half sides of a rectangle.
+    """
+
+    reference: str | tuple[float, float]
     centres: dict[str, tuple[float, float]]
-    half_size: float
+    half_size: float | tuple[float, float]
+    checks_alignment: bool = False
 
     @classmethod
     def from_env_cfg(cls, env_cfg) -> "TargetSquares | None":
-        """The squares of the cutlery task's success term (``cutlery_arranged``), or None for another task."""
+        """The squares of the cutlery task's success term (``cutlery_arranged``), the tray slot of the marker
+        task's success term (``marker_in_tray``), or None for another task."""
         term = getattr(getattr(env_cfg, "terminations", None), "success", None)
         params = getattr(term, "params", None) or {}
+        if {"marker_cfg", "tray_center", "max_offset_x", "max_offset_y"} <= set(params):
+            return cls(
+                reference=(float(params["tray_center"][0]), float(params["tray_center"][1])),
+                centres={params["marker_cfg"].name: (0.0, 0.0)},
+                half_size=(float(params["max_offset_x"]), float(params["max_offset_y"])),
+                checks_alignment=True,
+            )
         if not {"plate_cfg", "fork_cfg", "knife_cfg", "side_offset", "half_size"} <= set(params):
             return None
         side = float(params["side_offset"])
@@ -79,14 +97,16 @@ class TargetSquares:
         return list(self.centres)
 
 
-def distance_to_square(offset_xy: np.ndarray, centre: tuple[float, float], half_size: float) -> float:
-    """Distance from a point (xy offset from the reference) to the square; 0 inside it."""
-    outside = np.maximum(np.abs(np.asarray(offset_xy, dtype=float) - np.asarray(centre)) - half_size, 0.0)
-    return float(np.hypot(*outside))
+def distance_to_square(
+    offset_xy: np.ndarray, centre: tuple[float, float], half_size: float | tuple[float, float]
+) -> float:
+    """Distance from a point (xy offset from the reference) to the square or rectangle; 0 inside it."""
+    gap = np.abs(np.asarray(offset_xy, dtype=float) - np.asarray(centre)) - np.asarray(half_size, dtype=float)
+    return float(np.hypot(*np.maximum(gap, 0.0)))
 
 
-def in_square(offset_xy: np.ndarray, centre: tuple[float, float], half_size: float) -> bool:
-    return bool(np.all(np.abs(np.asarray(offset_xy, dtype=float) - np.asarray(centre)) <= half_size))
+def in_square(offset_xy: np.ndarray, centre: tuple[float, float], half_size: float | tuple[float, float]) -> bool:
+    return distance_to_square(offset_xy, centre, half_size) == 0.0
 
 
 @dataclass
@@ -193,20 +213,26 @@ class EvalMetricsTracker:
             else:
                 release = s.release_xy[k] if not np.isnan(s.release_xy[k]).any() else offsets[k]
                 reasons.add("dropped" if distance_to_square(release, centres[k], half) > th.drop_m else "imprecise")
-        if not reasons:  # both in their squares but the episode did not end as a success
-            return "timeout"
+        if not reasons:  # every object in its area, but the episode did not end as a success
+            at_rest = not s.held.any() and bool((s.speed <= th.moving_mps).all())
+            return "misaligned" if self.targets.checks_alignment and at_rest else "timeout"
         return next(r for r in FAILURE_REASONS if r in reasons)
 
 
-def read_scene(env, objects: list[str], reference: str, hand_body: str = "panda_hand"):
+def read_scene(env, objects: list[str], reference: str | tuple[float, float], hand_body: str = "panda_hand"):
     """The tracker's inputs from a running Isaac Lab env: positions and velocities of ``objects``,
-    the reference's xy and the hand position (world frame; only differences are used)."""
+    the reference's xy and the hand position (world frame; only differences are used). A fixed ``reference``
+    xy is in the env frame and is moved to each env's origin."""
     import torch
 
     scene = env.scene
     pos = torch.stack([scene[o].data.root_pos_w for o in objects], dim=1)
     vel = torch.stack([scene[o].data.root_lin_vel_w for o in objects], dim=1)
-    ref_xy = scene[reference].data.root_pos_w[:, :2]
+    if isinstance(reference, str):
+        ref_xy = scene[reference].data.root_pos_w[:, :2]
+    else:
+        origins = scene.env_origins[:, :2]
+        ref_xy = origins + torch.as_tensor(reference, dtype=origins.dtype, device=origins.device)
     robot = scene["robot"]
     ids, _ = robot.find_bodies(hand_body)
     hand = robot.data.body_pos_w[:, ids[0]]
