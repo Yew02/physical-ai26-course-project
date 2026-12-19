@@ -11,6 +11,10 @@ Both are read from the USD stage, the same values the renderer uses:
   UsdPreviewSurface ``inputs:diffuseColor``). Recorded for every object in the
   task configuration's ``object_references``; the Object Properties axis
   (S-PROP) checks that it stays the same, since only the task text varies.
+* ``factor.yaw.<name>`` = ``[yaw_deg]``, the rotation of a rigid object about
+  the world z axis, in degrees. Recorded for every object in the task
+  configuration's ``recorded_yaw_names`` (the marker task); the Object
+  Orientation axis checks how the start rotations are spread.
 
 Read back by ``packages/data_verification`` (``dataset.py``, ``rollout_log.py``);
 keep the key prefixes and value names in sync with it.
@@ -18,10 +22,14 @@ keep the key prefixes and value names in sync with it.
 
 from __future__ import annotations
 
+import math
+
 LIGHTING_KEY_PREFIX = "lighting."
 LIGHTING_NAMES = ["intensity", "color_temperature"]
 OBJECT_COLOR_KEY_PREFIX = "object_color."
 OBJECT_COLOR_NAMES = ["r", "g", "b"]
+OBJECT_YAW_KEY_PREFIX = "factor.yaw."
+OBJECT_YAW_NAMES = ["yaw_deg"]
 
 WHITE_POINT_K = 6500.0
 DIFFUSE_INPUTS = ("inputs:diffuse_color_constant", "inputs:diffuseColor")
@@ -41,6 +49,22 @@ def object_color_features(object_names: list[str]) -> dict[str, dict]:
         f"{OBJECT_COLOR_KEY_PREFIX}{name}": {"dtype": "float32", "shape": (len(OBJECT_COLOR_NAMES),), "names": list(OBJECT_COLOR_NAMES)}
         for name in object_names
     }
+
+
+def object_yaw_features(object_names: list[str]) -> dict[str, dict]:
+    """LeRobot feature specs for the ``factor.yaw.<name>`` columns."""
+    return {
+        f"{OBJECT_YAW_KEY_PREFIX}{name}": {"dtype": "float32", "shape": (len(OBJECT_YAW_NAMES),), "names": list(OBJECT_YAW_NAMES)}
+        for name in object_names
+    }
+
+
+def object_yaws_deg(scene, name: str, env_ids) -> list[float]:
+    """Rotation about the world z axis, in degrees, of the rigid object ``name`` in each env of ``env_ids``."""
+    yaws = []
+    for w, x, y, z in scene[name].data.root_quat_w[list(env_ids)].tolist():
+        yaws.append(math.degrees(math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))))
+    return yaws
 
 
 def reference_form_errors(references: dict[str, dict[str, str]], weights: dict[str, float]) -> list[str]:

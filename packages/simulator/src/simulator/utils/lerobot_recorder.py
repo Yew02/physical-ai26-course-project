@@ -1,15 +1,17 @@
 """LeRobot recorder with extra columns for offline data verification.
 
 This is the repository's base extension of leisaac's ``LeRobotRecorderManager``.
-It adds the columns of three verification factors: the object position, the
-lighting and the object color; a further factor is appended here.
+It adds the columns of the verification factors: the object position, the
+lighting, the object color and, for tasks that rotate an object, its yaw; a
+further factor is appended here.
 
 Every tracked object gets its own dataset column ``object_position.<name>``:
 float32 ``(3,)`` = ``[x, y, z]``, position relative to the env origin, metres.
-Orientation is not recorded: the tasks randomize only object positions and keep
-each object's start rotation fixed (a random rotation can tip an object off the
-table, and the reset has to be retried), so the orientation carries no
-information about coverage.
+Orientation is not recorded here: the Entry tasks randomize only object positions
+and keep each object's start rotation fixed (a random rotation can tip an object
+off the table, and the reset has to be retried). A task that randomizes an
+object's rotation lists it in ``recorded_yaw_names`` instead (``factor.yaw.<name>``,
+``scene_factors.py``).
 
 The ``object_position.`` prefix is deliberate. LeRobot turns every ``observation.*``
 key and every ``action*`` key into a policy input/output
@@ -44,7 +46,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .scene_factors import lighting_features, object_color_features
+from .scene_factors import lighting_features, object_color_features, object_yaw_features
 
 if TYPE_CHECKING:
     from isaaclab.utils.datasets.episode_data import EpisodeData
@@ -82,15 +84,26 @@ def object_positions_from_episode(episode_data: EpisodeData, dataset_features: d
     return frame
 
 
-def scene_frame(env, light_names: list[str], color_names: list[str], env_id: int = 0) -> dict[str, np.ndarray]:
-    """``lighting.<name>`` and ``object_color.<name>`` values of ``env_id``, read from the scene now."""
-    from .scene_factors import LIGHTING_KEY_PREFIX, OBJECT_COLOR_KEY_PREFIX, light_values, object_colors
+def scene_frame(
+    env, light_names: list[str], color_names: list[str], yaw_names: list[str], env_id: int = 0
+) -> dict[str, np.ndarray]:
+    """``lighting.<name>``, ``object_color.<name>`` and ``factor.yaw.<name>`` values of ``env_id``, read from the scene now."""
+    from .scene_factors import (
+        LIGHTING_KEY_PREFIX,
+        OBJECT_COLOR_KEY_PREFIX,
+        OBJECT_YAW_KEY_PREFIX,
+        light_values,
+        object_colors,
+        object_yaws_deg,
+    )
 
     frame = {}
     for name in light_names:
         frame[f"{LIGHTING_KEY_PREFIX}{name}"] = np.asarray(light_values(env.scene, name, [env_id])[0], dtype=np.float32)
     for name, values in object_colors(env.scene, color_names, [env_id]).items():
         frame[f"{OBJECT_COLOR_KEY_PREFIX}{name}"] = np.asarray(values[0], dtype=np.float32)
+    for name in yaw_names:
+        frame[f"{OBJECT_YAW_KEY_PREFIX}{name}"] = np.asarray(object_yaws_deg(env.scene, name, [env_id]), dtype=np.float32)
     return frame
 
 
@@ -127,14 +140,16 @@ def _make_recorder_manager_class():
                 )
             self._light_names = list(getattr(env.cfg, "recorded_light_names", []))
             self._color_names = list(getattr(env.cfg, "object_references", {}))
+            self._yaw_names = list(getattr(env.cfg, "recorded_yaw_names", []))
             base_build = leisaac_recorder.build_feature_from_env
-            light_names, color_names = self._light_names, self._color_names
+            light_names, color_names, yaw_names = self._light_names, self._color_names, self._yaw_names
 
             def build_with_factors(env, dataset_cfg):
                 features = base_build(env, dataset_cfg)
                 features.update(object_position_features(object_names))
                 features.update(lighting_features(light_names))
                 features.update(object_color_features(color_names))
+                features.update(object_yaw_features(yaw_names))
                 # Append the feature specs of further verification factors here.
                 return features
 
@@ -167,7 +182,7 @@ def _make_recorder_manager_class():
                     continue
                 frame = env.cfg.build_lerobot_frame(self._episodes[env_id], self._dataset_cfg)
                 # Values read from the scene and the episode's own task text, so the frame builder needs no env.
-                frame.update(scene_frame(env, self._light_names, self._color_names, env_id))
+                frame.update(scene_frame(env, self._light_names, self._color_names, self._yaw_names, env_id))
                 if hasattr(env.cfg, "task_text"):
                     frame["task"] = env.cfg.task_text(env, env_id)
                 self._buffers.add_frame(env_id, frame)

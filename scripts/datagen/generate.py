@@ -102,6 +102,7 @@ from leisaac.enhance.managers import EnhanceDatasetExportMode, StreamingRecorder
 
 from simulator.datagen.state_machine.cup_stacking import CupStackingStateMachine
 from simulator.datagen.state_machine.cutlery_arrangement import CutleryArrangementStateMachine
+from simulator.datagen.state_machine.marker_tray import MarkerTrayStateMachine
 from simulator.datagen.state_machine.toy_blocks_collection import ToyBlocksCollectionStateMachine
 from simulator.utils.success_log import SuccessLog, capture_success_term
 
@@ -110,6 +111,7 @@ TASK_REGISTRY = {
     "HCIS-CupStacking-SingleArm-v0": (CupStackingStateMachine, "keyboard"),
     "HCIS-ToyBlocksCollection-SingleArm-v0": (ToyBlocksCollectionStateMachine, "keyboard"),
     "HCIS-CutleryArrangement-SingleArm-v0": (CutleryArrangementStateMachine, "keyboard"),
+    "HCIS-MarkerTray-SingleArm-v0": (MarkerTrayStateMachine, "keyboard"),
 }
 
 class RateLimiter:

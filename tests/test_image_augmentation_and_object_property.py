@@ -318,8 +318,11 @@ def test_every_task_ships_a_spec_per_axis() -> None:
     from data_verification import registry
 
     root = Path(__file__).resolve().parents[1] / "specs"
+    # The Entry tasks keep every object's rotation fixed, so only the marker task ships an orientation spec.
+    entry_axes = sorted(v.name for v in registry.VERIFIERS if v.name != "object_orientation")
     for task in ("cup_stacking", "cutlery_arrangement", "toy_blocks_collection"):
-        assert sorted(p.stem for p in (root / task).glob("*.ttl")) == sorted(v.name for v in registry.VERIFIERS)
+        assert sorted(p.stem for p in (root / task).glob("*.ttl")) == entry_axes
+    assert sorted(p.stem for p in (root / "marker_tray").glob("*.ttl")) == sorted(v.name for v in registry.VERIFIERS)
 
 
 # ---- Reference forms (simulator/utils/scene_factors.py, loaded without the simulator) ----------

@@ -14,8 +14,13 @@ from pathlib import Path
 ROLLOUT_LOG_VERSION = 1
 OBJECT_POSITION_FACTOR = "object_position"
 LIGHTING_FACTOR = "lighting"
+OBJECT_YAW_FACTOR = "object_yaw"
 # Factor -> the values of each entry.
-_FACTOR_VALUES = {OBJECT_POSITION_FACTOR: "[x, y, z]", LIGHTING_FACTOR: "[intensity, color_temperature]"}
+_FACTOR_VALUES = {
+    OBJECT_POSITION_FACTOR: "[x, y, z]",
+    LIGHTING_FACTOR: "[intensity, color_temperature]",
+    OBJECT_YAW_FACTOR: "[yaw_deg]",
+}
 STATUSES = ("succeeded", "failed", "aborted")
 
 
@@ -49,6 +54,10 @@ class RolloutRun:
         """light name -> (intensity, color temperature) at the start of the run."""
         return {name: (float(v[0]), float(v[1])) for name, v in self.factors.get(LIGHTING_FACTOR, {}).items()}
 
+    @property
+    def object_yaws(self) -> dict[str, float]:
+        """object name -> rotation about the world z axis at the start of the run, in degrees."""
+        return {name: float(v[0]) for name, v in self.factors.get(OBJECT_YAW_FACTOR, {}).items()}
 
 
 @dataclass
@@ -113,6 +122,10 @@ def read_rollout_log(path: str | Path) -> RolloutLog:
         if instruction is not None and not isinstance(instruction, str):
             raise RolloutLogError(f"{path}: episode {index}: instruction must be a string, got {instruction!r}")
         run = RolloutRun(index, status, record.get("factors", {}), instruction)
+        yaws = run.factors.get(OBJECT_YAW_FACTOR)
+        if isinstance(yaws, dict):
+            # The first rollout logs of the marker task stored a bare number; read it as [yaw_deg].
+            run.factors[OBJECT_YAW_FACTOR] = {n: [v] if isinstance(v, (int, float)) and not isinstance(v, bool) else v for n, v in yaws.items()}
         for factor, shape in _FACTOR_VALUES.items():
             width = shape.count(",") + 1
             entries = run.factors.get(factor, {})

@@ -165,6 +165,78 @@ def test_targets_from_the_cutlery_success_term():
     assert em.TargetSquares.from_env_cfg(other) is None
 
 
+TRAY = np.array([7.12, 2.82])
+MARKER_TARGETS = em.TargetSquares(reference=tuple(TRAY), centres={"marker": (0.0, 0.0)}, half_size=(0.03, 0.015),
+                                  checks_alignment=True)
+
+
+class MarkerEpisode:
+    """One env of the marker tray task: the marker is lifted, carried and let go somewhere."""
+
+    def __init__(self):
+        self.tracker = em.EvalMetricsTracker(MARKER_TARGETS, step_dt=0.1)
+        self.tracker.start_round(1)
+        self.pos = np.array([7.0, 2.6, TABLE_Z])
+        self.hand = np.array([7.0, 2.6, 1.0])
+
+    def step(self, n=1):
+        for _ in range(n):
+            self.tracker.update(self.pos[None, None], np.zeros((1, 1, 3)), TRAY[None], self.hand[None],
+                                np.array([True]))
+        return self
+
+    def carry_to(self, xy, height=0.0, release=True):
+        self.hand = self.pos + [0, 0, 0.08]
+        self.step()
+        self.pos = self.pos + [0, 0, 0.10]
+        self.hand = self.pos + [0, 0, 0.08]
+        self.step(3)
+        self.pos = np.array([*xy, TABLE_Z + height])
+        self.hand = self.pos + [0, 0, 0.30 if release else 0.08]
+        return self.step(2)
+
+
+def test_targets_from_the_marker_success_term():
+    params = {"marker_cfg": SimpleNamespace(name="marker"), "tray_center": (7.12, 2.82), "max_offset_x": 0.03,
+              "max_offset_y": 0.015, "max_yaw_deg": 15.0, "max_height": 0.73}
+    cfg = SimpleNamespace(terminations=SimpleNamespace(success=SimpleNamespace(params=params)))
+    assert em.TargetSquares.from_env_cfg(cfg) == MARKER_TARGETS
+
+
+def test_rectangle_target_uses_both_half_sides():
+    assert em.in_square((0.025, 0.0), (0.0, 0.0), (0.03, 0.015))
+    assert not em.in_square((0.0, 0.025), (0.0, 0.0), (0.03, 0.015))
+    assert em.distance_to_square((0.0, 0.025), (0.0, 0.0), (0.03, 0.015)) == pytest.approx(0.01)
+
+
+def test_marker_success_is_stage_2():
+    r = MarkerEpisode().step(2).carry_to(TRAY).tracker.result(0, "succeeded")
+    assert r["stage"] == 2 and r["failure_reason"] is None
+    assert r["objects"]["marker"] == {"lifted": True, "placed": True}
+
+
+def test_marker_never_grasped_and_dropped_beside_the_tray():
+    assert MarkerEpisode().step(5).tracker.result(0, "failed")["failure_reason"] == "never_grasped"
+    r = MarkerEpisode().step(1).carry_to(TRAY + [0.0, 0.13]).tracker.result(0, "failed")
+    assert r["stage"] == 1 and r["failure_reason"] == "dropped"
+
+
+def test_marker_on_the_tray_walls_is_misaligned():
+    r = MarkerEpisode().step(1).carry_to(TRAY, height=0.025).tracker.result(0, "failed")
+    assert r["failure_reason"] == "misaligned" and r["stage"] == 1
+    assert r["objects"]["marker"]["placed"] is False and r["final_distance_cm"]["marker"] == pytest.approx(0.0)
+
+
+def test_marker_still_held_over_the_slot_is_timeout():
+    r = MarkerEpisode().step(1).carry_to(TRAY, height=0.025, release=False).tracker.result(0, "failed")
+    assert r["failure_reason"] == "timeout"
+
+
+def test_cutlery_in_both_squares_but_failed_stays_timeout():
+    ep = Episode().step(1).carry("knife", KNIFE_SQUARE).carry("fork", FORK_SQUARE)
+    assert ep.result("failed")["failure_reason"] == "timeout"
+
+
 def test_metrics_only_read_the_simulation():
     """The rollout contract: the metrics module never writes to, steps, resets or renders the simulation."""
     tree = ast.parse((UTILS / "eval_metrics.py").read_text())

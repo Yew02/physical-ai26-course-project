@@ -100,6 +100,16 @@ def add_light_condition(graph: Graph, owner: URIRef, name: str, intensity: float
     return node
 
 
+def add_object_yaw(graph: Graph, owner: URIRef, name: str, yaw_deg: float) -> URIRef:
+    """An object's rotation about the world z axis, in degrees, in an episode or run (``<owner>/yaw/<name>``)."""
+    node = URIRef(f"{owner}/yaw/{quote(name, safe='')}")
+    graph.add((node, RDF.type, CP.ObjectYaw))
+    graph.add((node, CP.name, Literal(name)))
+    graph.add((node, CP.yawDeg, decimal_literal(yaw_deg)))
+    graph.add((owner, CP.hasObjectYaw, node))
+    return node
+
+
 def add_object_color(graph: Graph, owner: URIRef, name: str, rgb: tuple[float, float, float]) -> URIRef:
     """An object's diffuse color in an episode or run (``<owner>/color/<name>``)."""
     node = URIRef(f"{owner}/color/{quote(name, safe='')}")

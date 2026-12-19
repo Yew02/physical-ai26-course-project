@@ -34,6 +34,13 @@ factor; the dataset columns and the rollout-log keys use the factor's name.
 | Image Augmentations, V-AUG (visual) | lighting | `cp:ImageAugmentationAxis` / `image_augmentation.ttl` | `lighting.<light>` `[intensity, color_temperature]` | [Image Augmentations](image_augmentation.md) |
 | Object Properties, S-PROP (semantic) | referencing objects based on color | `cp:ObjectPropertyAxis` / `object_property.ttl` | episode task text, `object_color.<obj>` `[r, g, b]` | [Object Properties](object_property.md) |
 
+The marker task (Advanced Level) adds a fourth axis for the object's start rotation, which the Entry tasks keep
+fixed:
+
+| STAR-Gen axis | Factor checked | Axis class / spec file | Data | Guide |
+|---|---|---|---|---|
+| Object Poses, VB-POSE (visual and behavioral) | object orientation (STAR-Gen: manipulated object pose; yaw only) | `cp:ObjectOrientationAxis` / `object_orientation.ttl` | `factor.yaw.<obj>` `[yaw_deg]` | [Marker task](marker_tray.md) |
+
 Axes are chosen by passing one spec file per axis; an axis without a spec is
 not checked ([section 3](#3-specs)).
 

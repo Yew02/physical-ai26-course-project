@@ -37,7 +37,7 @@ The rollout contract (spec section 5.7, [rollout.md §4](rollout.md#4-policy-inp
 |---|---|
 | Stage reached, 0–4 | 0 = nothing grasped; 1 = first object lifted; 2 = first object in its target square; 3 = second object lifted; 4 = both placed (= success). Either object may go first |
 | Final distance | Distance in cm of the knife and of the fork from the centre of its target square at the end |
-| Failure reason (5 kinds) | Checked in order, the first match wins: wrong side → never grasped → dropped → imprecise → timeout |
+| Failure reason (6 kinds) | Checked in order, the first match wins: wrong side → never grasped → dropped → imprecise → timeout. A failed marker episode that ends at rest in the tray slot area is misaligned instead of timeout |
 | Time to success | Seconds a successful episode took (recorded only, no figure) |
 
 Failure reasons:
@@ -49,6 +49,7 @@ Failure reasons:
 | Dropped | Lifted, then released more than 5 cm from its target square |
 | Imprecise | Released near the target but ends outside the square |
 | Timeout | Still holding an object, or still moving, when time runs out |
+| Misaligned | Marker task only: the marker ends at rest in the tray slot area, but the success check fails because it does not lie flat in the slot (tilted, or resting on the tray walls) |
 
 The thresholds live in one setting. At the first evaluation on a VM, a few videos of each kind are checked by hand; a kind that is always 0 or hard to tell apart gets merged.
 
