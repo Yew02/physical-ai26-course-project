@@ -13,11 +13,18 @@ while the tray always stays in the same place, so the marker only fits if the ro
 episode to succeed, the marker has to end up lying in the tray, and it can be turned at most $15^\circ$
 away from the direction of the tray (Fig.~\ref{fig:adv-task}).
 
-\todo{Task name / env id (e.g.\ \texttt{HCIS-MarkerTray-SingleArm-v0}), task text given to the policy, episode
-time limit, and where the marker and tray assets come from (the Entry Level USD files must not be reused; give
-the source or say they were modelled by us).}
-\todo{Success check in code: file and exact conditions (``lying in the tray'': which height / inside test).}
-\todo{Proposal: date it was sent to the TAs and that it was approved.}
+The marker and the tray are both made from simple boxes, with the marker just being a rectangle and the tray being
+a rectangular floor with four walls on top, creating a hole to put the marker in. Apart from that, the table, robot
+and room are the same as in the entry level task. There is also a task text that either says ``put the marker in
+the tray.'' or ``put the red object in the tray.''. These are not used by the ACT model but are used by the SmolVLA
+model.
+
+The success function is \texttt{marker\_in\_tray}, found in \texttt{marker\_tray\_env\_cfg.py}. According to this,
+in order for the episode to be marked as a success, the marker's centre must be within 3\,cm of the tray's centre
+along the tray, 1.5\,cm of the tray's centre across it and at most 1\,cm higher than when it lies flat on the tray
+floor, such that it doesn't lie on top of the walls, but instead inside the tray.
+
+We sent the task for approval on the 10th of December and it was approved.
 
 \begin{figure}[!htbp]
 \centering

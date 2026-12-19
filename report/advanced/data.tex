@@ -22,11 +22,14 @@ Round 1 & 40 & 39 & 39 (100\%) & 0 & $\pm20^\circ$ \\
 Round 1 + 2 & 80 & 78 & 78 (100\%) & 0 & $\pm90^\circ$ (round 2) \\
 \bottomrule
 \end{tabular}
-\caption{\advtag{} Collected data. \todo{confirm the method split; Hugging Face repo and revision of each round.}}
+\caption{\advtag{} Collected data. \todo{Hugging Face repo and revision of each round.}}
 \label{tab:adv-data}
 \end{table}
 
-\todo{State machine: file name, the rotation-handling steps (gripper yaw from the marker's angle, the shorter
-of the two equivalent yaws?), lowering duration, and the lighting range used while recording.}
+The state machine script can be found in
+\texttt{packages/\allowbreak{}simulator/\allowbreak{}src/\allowbreak{}simulator/\allowbreak{}datagen/\allowbreak{}state\_machine/\allowbreak{}marker\_tray.py}. First, the robot turns the shorter
+direction to match the marker's rotation, since the marker is symmetrical and looks the same no matter which way it
+is turned. It then keeps measuring the angle of the marker over and over while moving it over to the tray in order
+to keep the marker lined up with the tray. It then finally spends 1 second on lowering the marker into the tray.
 \todo{Visualization of the collected data with the provided tool (e.g.\ preview frames or the dataset
 visualizer).}
