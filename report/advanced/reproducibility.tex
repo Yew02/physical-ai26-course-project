@@ -1,14 +1,24 @@
 % ---- Advanced Level: Appendix (Advanced requirements 5 and 6) ----
 \section{\advtag{} Evaluation protocol and reproducibility checklist}\label{sec:adv-repro}
-\todo{Evaluation protocol: random seeds (recording, training, evaluation), dataset splits (all recorded episodes
-used for training?), number of test episodes, success rule, git commit of every result.}
+\paragraph{Evaluation protocol.} All recorded episodes were used for training; there is no held-out split,
+since the test uses its own 60 starts. Every model was trained for 10,000 steps with batch size 8 and seed 1000
+(ACT with chunk size 100 and an ImageNet-pretrained ResNet-18, the LeRobot defaults). Every evaluation in
+Section~\ref{sec:adv-eval} uses \texttt{eval/marker\_tray\_eval.py} with seed 42, 60 episodes of 30\,s, and one
+environment at a time (the ablation in Appendix~\ref{sec:adv-ablation} ran two in parallel). An episode
+counts as a success with the \texttt{marker\_in\_tray} check (Section~\ref{sec:adv-task}). The rollout logs
+record the evaluation file's SHA-256 and the start of every episode.
 
-\noindent Reproducibility checklist \todo{fill in commands and versions}:
+{\raggedright\noindent Reproducibility checklist (the commands are in \texttt{docs/marker\_tray.md}):
 \begin{enumerate}
-\item Environment setup: \todo{commands / docs file}.
-\item Record round 1 and round 2: \todo{commands, seeds}.
-\item Verify the datasets with the rotation check: \todo{command, spec file}.
-\item Train both models: \todo{commands, seeds, dataset revisions}.
-\item Evaluate on the 60 fixed starts: \todo{command, evaluation file, seed}.
-\item Expected results: Table~\ref{tab:adv-results} (16/60 and 48/60).
-\end{enumerate}
+\item Environment setup: the same as the entry level (\texttt{make install-sim}, see the repository README).
+\item Record round 1 and round 2: \texttt{scripts/datagen/generate.py -{}-task HCIS-MarkerTray-SingleArm-v0
+-{}-num\_demos 40}, with \texttt{MARKER\_YAW\_DEG=20} for round 1 and \texttt{90} for round 2, then merge the two
+rounds with LeRobot's \texttt{aggregate\_datasets}.
+\item Verify the datasets with the rotation check: \texttt{scripts/store.py ingest} and \texttt{verify -{}-spec} \nolinkurl{my_specs/marker_tray/object_orientation.ttl} (Fig.~\ref{fig:adv-coverage}).
+\item Train: \texttt{lerobot-train -{}-policy.type=act -{}-batch\_size=8 -{}-steps=10000 -{}-seed=1000} on
+\texttt{marker-r1-jonas} or \texttt{marker-r12-jonas}.
+\item Evaluate on the 60 fixed starts: \texttt{scripts/rollout.py -{}-task eval/marker\_tray\_eval.py -{}-eval\_rounds 60
+-{}-seed 42 -{}-step\_hz 1000} (the exact command is in the checkpoint repository, \texttt{eval/eval\_command.txt}).
+\item Expected results: Table~\ref{tab:adv-results} (16/60 and 48/60); repeated runs of the same model give
+47--49/60 (Table~\ref{tab:adv-reruns}).
+\end{enumerate}\par}

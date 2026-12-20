@@ -7,10 +7,10 @@ while rotating it and put it down. In our first version it dropped the marker qu
 end, so we changed it to lower the marker slowly before letting go.
 
 We split the data collection into two rounds, where the first round only has a marker rotated up to
-$20^\circ$ in either direction in order to see how well it generalises on this limited data. In each round, we
-recorded 40 attempts and kept the 39 that succeeded. After round 1, the check (Section~\ref{sec:adv-eval})
+$20^\circ$ in either direction in order to see how well it generalizes on this limited data. In each round, we
+recorded 40 attempts and kept the 39 that succeeded (Table~\ref{tab:adv-data}). After round 1, the check (Section~\ref{sec:adv-eval})
 showed that 4 of the 6 segments had no episodes at all, and after adding round 2 with the full $90^\circ$, only
-the segment from $-60^\circ$ to $-30^\circ$ was still under the limit with 4 episodes.
+the segment from $-60^\circ$ to $-30^\circ$ was still under the limit with 4 episodes (Fig.~\ref{fig:adv-coverage}).
 
 \begin{table}[!htbp]
 \centering\small
@@ -22,14 +22,24 @@ Round 1 & 40 & 39 & 39 (100\%) & 0 & $\pm20^\circ$ \\
 Round 1 + 2 & 80 & 78 & 78 (100\%) & 0 & $\pm90^\circ$ (round 2) \\
 \bottomrule
 \end{tabular}
-\caption{\advtag{} Collected data. \todo{Hugging Face repo and revision of each round.}}
+\caption{\advtag{} Collected data, recorded at 60\,Hz with the same two cameras as the entry level. On Hugging
+Face as \texttt{phy-ai-11/marker-r1-jonas} (revision \texttt{1b1c293}) and \texttt{phy-ai-11/marker-r12-jonas}
+(revision \texttt{b308b90}).}
 \label{tab:adv-data}
 \end{table}
 
 The state machine script can be found in
-\texttt{packages/\allowbreak{}simulator/\allowbreak{}src/\allowbreak{}simulator/\allowbreak{}datagen/\allowbreak{}state\_machine/\allowbreak{}marker\_tray.py}. First, the robot turns the shorter
+\nolinkurl{packages/simulator/src/simulator/datagen/state_machine/marker_tray.py}. First, the robot turns the shorter
 direction to match the marker's rotation, since the marker is symmetrical and looks the same no matter which way it
 is turned. It then keeps measuring the angle of the marker over and over while moving it over to the tray in order
 to keep the marker lined up with the tray. It then finally spends 1 second on lowering the marker into the tray.
-\todo{Visualization of the collected data with the provided tool (e.g.\ preview frames or the dataset
-visualizer).}
+Figure~\ref{fig:adv-previews} shows the first and last frame of three recorded episodes with different start
+rotations. In all of them the marker ends up lying in the slot, lined up with the tray.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{adv_previews.jpg}
+\caption{\advtag{} First (top) and last (bottom) frame of three recorded episodes (front | wrist camera), with
+start rotations of $0^\circ$ (round 1), $-76^\circ$ and $71^\circ$ (round 2).}
+\label{fig:adv-previews}
+\end{figure}

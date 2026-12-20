@@ -1,6 +1,32 @@
 % ---- Advanced Level: Discussion ----
 % The second draft combines results and discussion; its text is in evaluation.tex.
 \subsection{\advtag{} Discussion}\label{sec:adv-disc}
-\todo{Limitations (one seed, about 10 test episodes per segment, data amount and variety changed together).}
-\todo{Challenges for real-world deployment (e.g.\ estimating the marker's angle from real images, tray pose not
-fixed, contact and friction differences).}
+\paragraph{Limitations.}
+\begin{itemize}
+\item \textbf{Data amount and variety changed together.} Round 2 added the wider rotations, but it also doubled the
+data, so we cannot fully tell how much of the jump from 16 to 48 of 60 comes from the variety and how much from
+simply having more data. The ablation in Appendix~\ref{sec:adv-ablation} separates the two with re-recorded
+data and suggests that both matter.
+\item \textbf{Small numbers.} Each model was trained once with one seed, and each $30^\circ$ segment has only about
+10 test episodes. Running the same model three times on the same starts gave 47 to 49 of 60, and 15 episodes
+changed between runs (Table~\ref{tab:adv-reruns}), so small differences between segments or models are within
+this noise.
+\item \textbf{Short training for the other models.} SmolVLA and Diffusion Policy got the same 10,000 steps as ACT
+and their default settings, which may be too little for them, especially for Diffusion Policy.
+\end{itemize}
+\paragraph{Challenges for real-world deployment.}
+\begin{itemize}
+\item \textbf{Collecting demonstrations.} Our state machine reads the marker's exact position and angle from the
+simulator. A real robot does not get these for free, so the demonstrations would have to come from
+teleoperation or from a separate vision system that estimates the marker's angle.
+\item \textbf{The grasp.} Most of our failures already happen at the grasp: the marker tips out of the gripper
+(Fig.~\ref{fig:adv-fail}). A real marker is round, lighter or heavier, and has different friction than our
+simulated box, so this step would likely get harder, not easier.
+\item \textbf{Tight fit.} The slot is only 2\,cm wider than the marker, so the marker has to end up within about
+1.5\,cm and $15^\circ$. Small errors in camera or robot calibration, which do not exist in simulation, could
+already be enough to miss it.
+\item \textbf{The tray never moves.} In our task the tray is always in the same place. From the entry level we
+know that the policy remembers where things were in the data, so a tray placed somewhere else would probably
+fail unless the data also varies the tray's position. The same goes for the look of the scene: real lighting,
+backgrounds and marker colors differ from the rendered ones.
+\end{itemize}

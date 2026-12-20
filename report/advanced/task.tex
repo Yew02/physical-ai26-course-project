@@ -1,7 +1,7 @@
 % ---- Advanced Level: Task Description (spec 6.3, item 1) ----
 \subsection{\advtag{} Task and motivation}\label{sec:adv-task}
 For the advanced level, we chose a task where the robot has to pick up a rotated marker and put it into a
-narrow tray. When working with real objects, they are usually not so neatly lined up and organised, so we feel
+narrow tray. When working with real objects, they are usually not so neatly lined up and organized, so we feel
 that being able to handle rotations will make for a more adaptable, realistic robot. None of the entry tasks
 seem to handle it, so it'll also be an interesting challenge that might help us learn something we would not
 otherwise get a chance to do in this course.
@@ -20,8 +20,8 @@ the tray.'' or ``put the red object in the tray.''. These are not used by the AC
 model.
 
 The success function is \texttt{marker\_in\_tray}, found in \texttt{marker\_tray\_env\_cfg.py}. According to this,
-in order for the episode to be marked as a success, the marker's centre must be within 3\,cm of the tray's centre
-along the tray, 1.5\,cm of the tray's centre across it and at most 1\,cm higher than when it lies flat on the tray
+in order for the episode to be marked as a success, the marker's center must be within 3\,cm of the tray's center
+along the tray, 1.5\,cm of the tray's center across it and at most 1\,cm higher than when it lies flat on the tray
 floor, such that it doesn't lie on top of the walls, but instead inside the tray.
 
 We sent the task for approval on the 10th of December and it was approved.

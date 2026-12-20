@@ -11,7 +11,7 @@ We turn the marker up to $90^\circ$ in either direction, since the marker looks 
 this then covers all angles the marker can be at. We accept the marker being turned up to $15^\circ$ from the tray,
 since the marker lying fully in the tray will be turned at most around $10^\circ$, and we then add a bit of extra
 margin in order to avoid false negatives. Combined with the other checks of being only a few cm away from the tray's
-centre, this still means that successes should only be counted if the marker was placed right. 60 episodes gives us
+center, this still means that successes should only be counted if the marker was placed right. 60 episodes gives us
 around 10 test episodes for each $30^\circ$ segment, which means a good amount of data while keeping the evaluation
 time reasonable.
 
@@ -24,7 +24,7 @@ specification used is in \texttt{my\_specs/marker\_tray/object\_orientation.ttl}
 marker's starting angle and a new ontology, SHACL shapes and SPARQL queries were added in order to count the episodes
 in each $30^\circ$ segment and mark segments with fewer than 5 as gaps.
 
-\paragraph{Results.} Another thing to note, when we trained our first ACT model, we had not yet received the
+\paragraph{Results.} When we trained our first ACT model, we had not yet received the
 damping fix from the TAs, and from the videos we collected, we could see that the model was somewhat shaky, and
 it failed all of the 7 test episodes we ran at first. After we received and implemented the fix, the videos
 generally seemed more stable and all the results in this section are from after this fix.
@@ -63,13 +63,14 @@ One explanation for the overall improvement could be that during round 2, we als
 so there was also simply more data to train on, not just more varied. The two middle segments, which already had
 data in round 1, also went up from 7 of 19 to 14 of 19, so at least part of the improvement comes from the extra
 data. Most of the outer segments went up more than that, but with only around 10 test episodes in each segment,
-the numbers for a single segment are quite uncertain.
+the numbers for a single segment are quite uncertain. To separate the two, we later recorded both rounds again and trained ACT on
+each round alone, with the same number of episodes; the result is in Appendix~\ref{sec:adv-ablation}.
 
 To figure out which model would work best for this task, we trained SmolVLA and Diffusion Policy as well on the
 same dataset with both rounds, with the same 10,000 training steps, same seed etc. As seen in
 Table~\ref{tab:adv-results}, ACT ended up getting 48/60, SmolVLA got 30/60 and Diffusion Policy got 1/60.
 
-The performance drop off from ACT and SmolVLA to Diffusion Policy was quite drastic and unexpected. Our main
+The performance drop-off from ACT and SmolVLA to Diffusion Policy was quite drastic and unexpected. Our main
 theory is that 10,000 steps was simply not enough for the Diffusion Policy model to learn, as from the recorded
 videos we saw, it failed to even grab the marker in most of them.
 
@@ -77,9 +78,55 @@ Even for the ACT and SmolVLA models, not all episodes were successful. One of th
 failed often was the two middle segments between $-30^\circ$ and $30^\circ$, where the marker is only slightly
 rotated. This was kind of surprising to us as these two segments have 55 of the 78 recorded episodes. On the
 other hand, the segment with the fewest recorded episodes, which was $-60^\circ$ to $-30^\circ$ with only 4, was
-actually one of the segments where ACT did the best with 9 of 10, indicating that the models aren't just
-overfitting to the training data.
+actually one of the segments where ACT did the best with 9 of 10.
 
-\todo{Coverage figures from the extended check (episodes per segment, round 1 vs both rounds).}
-\todo{Failure analysis of the 12 failed ACT episodes (grasp missed, wrong angle, marker not in tray, timeout) and
-1--2 screenshots.}
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{adv_coverage.pdf}
+\caption{\advtag{} Rotation check (\texttt{object\_orientation}, at least 5 episodes per $30^\circ$ segment) on
+the round 1 dataset and on both rounds (green: met, pink: below the minimum).}
+\label{fig:adv-coverage}
+\end{figure}
+\paragraph{Failure analysis.} The first test of the ACT model trained on both rounds only saved whether an episode
+succeeded, not why it failed. So we ran the same checkpoint again with the same evaluation file and seed, after
+adding the per-episode metrics from the entry level (Section~\ref{sec:results}) to the marker task. For the marker,
+the tray slot is the target area, and we added one more failure reason, \texttt{misaligned}, for a marker that ends
+in the slot area but is not lying flat in it. This run got 49 of 60. Of the 11 failed episodes, 6 never lifted the
+marker (\texttt{never\_grasped}): the gripper closed on it, but the marker tipped out and stayed on the table. 3
+lifted it but let go about 3.5\,cm from the slot's center, on the edge of the tray instead of in it
+(\texttt{imprecise}), 1 dropped it on the way, and 1 ended in the slot area but not lying flat
+(\texttt{misaligned}). So most failures happen at the grasp, not when putting the marker down
+(Fig.~\ref{fig:adv-fail}). Eight of the 11 started between $-30^\circ$ and $30^\circ$, the same middle segments where
+SmolVLA also struggled, even though they have the most recorded episodes.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{adv_failures.jpg}
+\caption{\advtag{} Two failed episodes of the re-run (front | wrist camera). Top, \texttt{never\_grasped}
+(start rotation $-7^\circ$) at 2, 5 and 28\,s: the marker tips out of the gripper and stays on the table. Bottom,
+\texttt{imprecise} ($2^\circ$) at 20, 24 and 29\,s: the marker is lowered at an angle and ends on the tray's edge.}
+\label{fig:adv-fail}
+\end{figure}
+
+\paragraph{How repeatable is one test run?} The re-run used exactly the same 60 starting positions, rotations and
+lighting, but the results were not exactly the same. Together with a second run we made earlier on the task branch, we
+have three runs of the same model (Table~\ref{tab:adv-reruns}). The totals stay close (47 to 49 of 60), but 15 of
+the 60 episodes did not end the same way in all three runs, and only 5 failed every time. The simulation is not
+exactly the same from run to run, so single episodes can flip. A difference of one or two episodes in a segment,
+or between two models, therefore does not mean much.
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabular}{lccccccc}
+\toprule
+Run (same ACT model, same 60 starts) & $-90$/$-60$ & $-60$/$-30$ & $-30$/$0$ & $0$/$30$ & $30$/$60$ & $60$/$90$ & Total \\
+\midrule
+First run (Table~\ref{tab:adv-results}) & 10/11 & 9/10 & 7/10 & 7/9 & 8/11 & 7/9 & 48/60 \\
+Second run, task branch & 11/11 & 9/10 & 5/10 & 7/9 & 7/11 & 8/9 & 47/60 \\
+Re-run with failure metrics & 11/11 & 9/10 & 5/10 & 6/9 & 10/11 & 8/9 & 49/60 \\
+\bottomrule
+\end{tabular}
+\caption{\advtag{} Three test runs of the ACT model trained on both rounds, per $30^\circ$ segment of the start
+rotation.}
+\label{tab:adv-reruns}
+\end{table}

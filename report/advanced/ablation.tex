@@ -1,0 +1,44 @@
+% ---- Advanced Level: Appendix B, ablation (overnight runs, HF phy-ai-11/marker-act-r1, marker-act-r2) ----
+\section{\advtag{} Ablation: a wider rotation range with the same amount of data}\label{sec:adv-ablation}
+Round 2 both widened the rotation range and doubled the data, so Section~\ref{sec:adv-eval} cannot tell which of
+the two helped. To separate them, we recorded round 1 ($\pm20^\circ$) and round 2 ($\pm90^\circ$) again with the same
+state machine, 40 episodes each, and trained ACT on each round alone with the settings of
+Appendix~\ref{sec:adv-repro}. Both models were tested on the same 60 starts (seed 42, two environments in parallel).
+These are new recordings, so the numbers are not directly comparable with Table~\ref{tab:adv-results}.
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabular}{lccccccc}
+\toprule
+ & $-90$/$-60$ & $-60$/$-30$ & $-30$/$0$ & $0$/$30$ & $30$/$60$ & $60$/$90$ & Total \\
+\midrule
+Round 1 only: recorded episodes & 0 & 0 & 17 & 23 & 0 & 0 & 40 \\
+\quad ACT successes & 0/11 & 2/10 & 8/10 & 7/9 & 5/11 & 0/9 & 22/60 \\
+Round 2 only: recorded episodes & 5 & 5 & 9 & 7 & 6 & 8 & 40 \\
+\quad ACT successes & 7/11 & 6/10 & 3/10 & 2/9 & 4/11 & 5/9 & 27/60 \\
+\bottomrule
+\end{tabular}
+\caption{\advtag{} Ablation with re-recorded data: ACT trained on 40 episodes of one round only, per $30^\circ$
+segment of the start rotation.}
+\label{tab:adv-ablation}
+\end{table}
+
+The totals are close (22/60 and 27/60), but the successes are in different places
+(Table~\ref{tab:adv-ablation}). Trained on round 1 only, ACT succeeded in 15 of the 19 starts between $-30^\circ$
+and $30^\circ$, where all of its data is, but in only 7 of the 41 outside. Trained on round 2 only, it was the
+other way around: 22 of 41 outside, but only 5 of 19 in the middle, where round 2 has 16 episodes instead of 40.
+So with the same amount of data, a wider range mostly moves where the robot succeeds. Neither model did well
+everywhere, unlike the model in Table~\ref{tab:adv-results}, which was trained on both rounds of the original
+recording (78 episodes). This fits both explanations in Section~\ref{sec:adv-eval}: the outer segments need varied
+data, and the middle segments need enough of it.
+
+The two recordings of round 1 gave quite different results with the same settings: 16/60 and 7 of 19 in the
+middle with the original recording, 22/60 and 15 of 19 with the new one. That is a much larger difference than
+between repeated test runs of one model (Table~\ref{tab:adv-reruns}), so with only 40 episodes, which starts happen
+to be recorded matters a lot. Each model here was also trained and tested only once, so the difference between
+22 and 27 should not be over-read; the useful result is where each model succeeds. Both recordings had to be resumed
+with the same seed, so each round contains one duplicate episode; round 2 therefore has only 4 different starts
+between $-60^\circ$ and $-30^\circ$, one below the verifier's minimum of 5. Datasets:
+\url{https://huggingface.co/datasets/phy-ai-11/marker-r1} and \url{https://huggingface.co/datasets/phy-ai-11/marker-r2};
+checkpoints with commands, test logs and videos: \url{https://huggingface.co/phy-ai-11/marker-act-r1} and
+\url{https://huggingface.co/phy-ai-11/marker-act-r2}.

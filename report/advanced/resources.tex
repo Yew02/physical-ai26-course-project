@@ -1,5 +1,10 @@
 % ---- Advanced Level: items for the Resources list ----
-\item \advtag{} Datasets: \todo{Hugging Face links of round 1 and round 1+2}.
-\item \advtag{} Best checkpoint: \todo{Hugging Face link of the ACT model trained on both rounds}.
-\item \advtag{} Code: \todo{branch or folder in the GitHub repository with the task, state machine, evaluation
-file and verifier extension, and its setup instructions}.
+\item \advtag{} Datasets: \url{https://huggingface.co/datasets/phy-ai-11/marker-r1-jonas} (round 1) and
+\url{https://huggingface.co/datasets/phy-ai-11/marker-r12-jonas} (both rounds).
+\item \advtag{} Best checkpoint (ACT, both rounds), with its evaluation logs:
+\url{https://huggingface.co/phy-ai-11/marker-act-r12-jonas}.
+\item \advtag{} Code: in the GitHub repository below (main branch). The task is in
+\nolinkurl{packages/simulator/src/simulator/tasks/marker_tray/}, the evaluation file is
+\texttt{eval/\allowbreak{}marker\_tray\_eval.py}, the verifier extension is
+\nolinkurl{packages/data_verification/src/data_verification/axes/object_orientation/}, and
+\texttt{docs/\allowbreak{}marker\_tray.md} explains how to record, check, train and evaluate.

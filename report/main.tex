@@ -46,14 +46,14 @@ right of a plate, using imitation learning (ACT and Diffusion Policy). Our first
 recorded with the course's default positions, and the policy trained on it failed all 50 official test
 episodes. When we checked the data with the verification tool, the reason was clear: none of the test positions
 were anywhere near our data. So we moved the recording area onto the test area, fixed five problems in the
-scripted demonstrator that only showed up there, and recorded a second dataset (v2, 381 episodes). The policy
-trained on v2 succeeded in 49 of the 50 official episodes. To see where this success ends, we built a fixed
-generalization test with 80 starting positions. Lighting outside our data was no problem (10/10), and pieces
+scripted demonstrator that only showed up there, and recorded a second dataset (v2, 381 episodes). The ACT policy
+trained on v2 succeeded in 49 of the 50 official episodes, while Diffusion Policy trained on the same data with
+LeRobot's default settings succeeded in 18. To see where this success ends, we built a fixed
+generalization test with 80 starting positions, on which Diffusion Policy succeeded 8 times. For ACT, lighting
+outside our data was no problem (10/10), and pieces
 moved up to 4\,cm outside it still mostly worked (25/30). But pieces 4--8\,cm outside it mostly failed
-(7/30), and with the knife and fork swapped it never succeeded (0/10). The policy remembers
+(7/30), and with the knife and fork swapped it never succeeded (0/10). The ACT policy remembers
 \emph{where} the pieces were in the data, instead of looking for them in the image.
-
-\input{diffusion/abstract}
 \end{abstract}
 
 \noindent\textbf{Reading guide.} The sections follow the order the course asks for. Parts marked \advtag{} are
@@ -63,13 +63,14 @@ level.
 % =====================================================================
 \section{Task Description}
 % =====================================================================
-For the entry level we chose the \textbf{Cutlery Arrangement} task (\texttt{HCIS-CutleryArrangement-SingleArm-v0}).
+For the entry level we chose the \textbf{Cutlery Arrangement} task (\texttt{HCIS-CutleryArrangement-SingleArm-v0}),
+which runs in Isaac Sim and Isaac Lab~\cite{isaac} with the LeIsaac framework~\cite{leisaac}.
 A Franka Panda arm stands in front of a table with a plate on it, and a fork and a knife lie behind the plate.
 The robot has to put the fork to the left of the plate and the knife to the right. In the official evaluation
 the knife starts somewhere in a $10\times10$\,cm area and the fork in another one next to it (Table~\ref{tab:ranges}).
 Since the course update on 13 December, the two pieces also start at least 8\,cm apart; in our 50 official
 test episodes the closest pair was 8.2\,cm. The task text either names the pieces (``place the fork on the left
-and the knife on the right of the plate.'') or describes them by colour (``\dots the pink object \dots the
+and the knife on the right of the plate.'') or describes them by color (``\dots the pink object \dots the
 orange object\dots'').
 
 \paragraph{Success criterion.} An episode counts as a success if, within 40 seconds, each piece ends up inside a
@@ -89,8 +90,8 @@ targets for the arm and one open/close command for the gripper, 60 times per sec
 % =====================================================================
 \subsection{Datasets and collection methods}
 All of our episodes come from the scripted \textbf{state machine} that the course provides, which we had to
-change quite a bit (Section~\ref{sec:sm}). We did not use keyboard teleoperation. Three of us recorded in
-parallel on different machines (Colab L4, RTX 4090, T4). Each person uploads their recording as a
+change quite a bit (Section~\ref{sec:sm}). We did not use keyboard teleoperation (Table~\ref{tab:datasets}). We recorded in
+parallel on different machines (Colab L4, RTX 4090, T4). Each recording is uploaded as a
 ``contribution'', and the contributions are merged into one versioned dataset on Hugging Face. For every
 episode we keep who recorded it, how, and from which git commit, so we can always trace it back.
 
@@ -104,8 +105,8 @@ v2 also has starts where the pieces lie closer together.
 \toprule
 Dataset & Episodes & State machine & Teleoperation & Own method & Contributions \\
 \midrule
-v1 & 199 & 199 (100\%) & 0 & 0 & 1 (one member) \\
-v2 & 381 & 381 (100\%) & 0 & 0 & 5 (three members) \\
+v1 & 199 & 199 (100\%) & 0 & 0 & 1 \\
+v2 & 381 & 381 (100\%) & 0 & 0 & 5 \\
 \bottomrule
 \end{tabular}
 \caption{Collected datasets. v2 was recorded from scratch (it does not include v1).}
@@ -125,7 +126,8 @@ Light intensity / temperature & 4500--5500 / 5300--5900\,K & 2000--9000 / 2800--
 \end{tabular}
 \caption{Object and lighting ranges. The v1 ranges (course defaults) do not overlap the evaluation's object ranges and cover
 only a small part of its lighting. The v2
-ranges cover the evaluation's plus a margin, except on the knife's far side, which is at the arm's reach.}
+ranges cover the evaluation's, with a small margin on some sides; on the knife's far side there is none, since it is at
+the arm's reach.}
 \label{tab:ranges}
 \end{table}
 
@@ -145,7 +147,7 @@ towards the arm's rest pose.
 landed on the fork's handle. We simply pick up the fork first.
 \item \textbf{The hand was placed, not the piece.} Where the gripper holds a piece changes from episode to
 episode, so moving the hand to the target was not enough. Now we measure the offset between hand and piece at
-every step and aim the piece itself at the centre of its square.
+every step and aim the piece itself at the center of its square.
 \item \textbf{The knife was dropped from too high.} The hand only had 0.25\,s to go down, so the knife fell,
 bounced, and slid out of its square (Fig.~\ref{fig:sm}a). It turned out that a speed limit on the joints
 slowed the hand down too much, so we removed it, and the hand now lowers for a full second before it opens.
@@ -187,8 +189,8 @@ also lowered slowly. With the final version, 381 of 392 attempts (97\%) were sav
 \subsection{Visualization of the collected data}
 Figure~\ref{fig:previews} shows a few frames from v2. All episodes can be watched in the LeRobot Dataset
 Visualizer~\cite{lerobotviz}:
-\url{https://huggingface.co/spaces/lerobot/visualize_dataset?dataset=phy-ai-11/cutlery-arrangement&episode=0}
-\todo{check the link once the dataset is public}. The coverage figures from the inspection tool are in
+\url{https://huggingface.co/spaces/lerobot/visualize_dataset?dataset=phy-ai-11/cutlery-arrangement&episode=0}.
+The coverage figures from the inspection tool are in
 Section~\ref{sec:dq}.
 \begin{figure}[!htbp]
 \centering
@@ -218,7 +220,8 @@ We used the default action horizons provided by LeRobot for both policies. ACT p
 eight before replanning.
 
 \subsection{Training procedure}
-We trained all models from scratch with LeRobot's training command, started through a small script of ours,
+We trained all models with LeRobot's training command and its default settings (so ACT starts from an
+ImageNet-pretrained ResNet-18 and Diffusion Policy trains its ResNet-18 from scratch), started through a small script of ours,
 \texttt{scripts/exp/train.sh}. It writes down which dataset version, git commit and command each run used, so
 we can always tell which data a checkpoint came from. Each run used one GPU (Table~\ref{tab:hparams}) and was
 logged to Weights \& Biases~\cite{wandb}.
@@ -238,7 +241,7 @@ Seed & 1000 & \dpSeed{} \\
 GPU, training time & v2: 1 $\times$ L4, $\approx$6\,h; v1: 1 $\times$ L4, $\approx$3\,h (0.22\,s per step) & \dpGPU{} \\
 \bottomrule
 \end{tabularx}
-\caption{Training configurations. ACT is trained from scratch on v1 and on v2, Diffusion Policy on v2 (dataset
+\caption{Training configurations. ACT is trained on v1 and on v2, Diffusion Policy on v2 (dataset
 revisions \texttt{v1}, \texttt{v2}). Checkpoints are saved every 20\,000 steps (ACT v1) or 10\,000 steps (ACT v2);
 the last one is evaluated.}
 \label{tab:hparams}
@@ -256,17 +259,17 @@ the last one is evaluated.}
 least 3 episodes in each cell. We made the area the official range plus 2\,cm on every side (knife
 $x$ 6.88--7.02, $y$ 3.08--3.22; fork $x$ 6.98--7.12, $y$ 2.98--3.12), so that even if the private test is a bit
 different, its starts should still be covered. Each cell is about 4.7\,cm wide, which is close to how far off a
-piece can be before the policy misses it (Section~\ref{sec:beyond}).
-\item \textbf{Lighting.} Intensity 2500--8000 and colour temperature 3000--6500\,K, in $4\times3$ bins with at
+piece can be before the policy misses it (Section~\ref{sec:gentest}).
+\item \textbf{Lighting.} Intensity 2500--8000 and color temperature 3000--6500\,K, in $4\times3$ bins with at
 least 5 episodes each. This is the range the evaluation uses, and since the lighting does not change the motion,
 a few episodes per bin are enough.
-\item \textbf{Object property.} Each piece should be called by its name and by its colour in at least 10
+\item \textbf{Object property.} Each piece should be called by its name and by its color in at least 10
 episodes each, because the task text uses both at random.
 \end{itemize}
 
 \paragraph{Verification results.} When we ran the check on v1, the problem was obvious (Table~\ref{tab:verify},
 Fig.~\ref{fig:v1cov}): v1 did not cover a single knife or fork cell, so none of the 50 official starts was
-anywhere near our data. Its lighting covered only 2 of the 12 bins, and the pieces were called by their colour in
+anywhere near our data. Its lighting covered only 2 of the 12 bins, and the pieces were called by their color in
 only one episode. In other words, v1's failure was visible before we trained it. v2 meets every spec
 (Fig.~\ref{fig:v2cov}), and all 50 official starts lie inside its coverage.
 \begin{table}[!htbp]
@@ -277,7 +280,7 @@ Spec & v1 & v2 \\
 \midrule
 Object pose: fork cells met / knife cells met & 0/9 / 0/9 & 9/9 / 9/9 \\
 Lighting bins met & 2/12 & 12/12 \\
-Object property references met & 2/4 (by colour: 1 episode each, needs 10) & 4/4 \\
+Object property references met & 2/4 (by color: 1 episode each, needs 10) & 4/4 \\
 \midrule
 Official rollouts in distribution (all axes) & 0/50 & 50/50 \\
 Success in / out of distribution & -- / 0/50 & 49/50 / -- \\
@@ -313,7 +316,7 @@ stop at v2, and we discuss what a next version would need in Section~\ref{sec:li
 \paragraph{Training.} Figure~\ref{fig:loss} shows the training loss. Both runs went down smoothly without any
 spikes. v2's loss is a bit higher at the same step, probably because its positions and lighting vary more, and
 it was still slowly going down at 100k steps (0.034). The loss does not tell you whether the policy works,
-though: v1 actually reached a lower loss (0.038 at 50k) and still failed every test episode, because its data
+though: at the same step, v1 actually had a lower loss (0.038 vs 0.045 at 50k) and still failed every test episode, because its data
 was in the wrong place.
 
 \input{diffusion/training}
@@ -361,9 +364,7 @@ changed.}
 \paragraph{Action horizon.} ACT predicts 100 actions at once and normally carries out all of them before it
 looks again. We wondered whether re-planning more often would help, so we also tried executing only 50 or 25
 actions with the same checkpoint. On the official evaluation this made little difference (50/50 and 47/50,
-compared with 49/50). But on a 30-start stress test, with a piece or the light slightly outside our data, it got
-worse (26/30 and 19/30, compared with 28/30), and the episodes took longer (median 24.1 and 25.3\,s instead of
-23.3\,s). Re-planning more often made the policy hesitate between grasp targets. So we kept 100.
+compared with 49/50), so we kept the default of 100.
 
 \paragraph{Qualitative.} Figure~\ref{fig:rollout} shows a successful episode. The policy does it the same way as
 the state machine: fork first, then the knife. In every successful episode the knife was still in the gripper
@@ -373,7 +374,7 @@ success check allows (Section~1).
 \centering
 \includegraphics[width=\linewidth]{rollout_success_row.jpg}
 \caption{ACT v2, official episode 0 (front | wrist camera) at 4.7, 14 and 23\,s: the fork is carried to the
-left of the plate, the knife reached, then carried to its square on the right.}
+left of the plate, the knife is reached, then carried to its square on the right.}
 \label{fig:rollout}
 \end{figure}
 
@@ -401,14 +402,15 @@ G1 Near position & one piece 0.5--4\,cm beyond its range & 30 & \textbf{25/30} &
  & \quad knife $-x$ / fork $+x$ / fork $-y$ & 10 each & 9 / 6 / 10 & \dpGenGOneSplit{} \\
 G2 Far position & one piece 4--8\,cm beyond its range & 30 & \textbf{7/30} & \dpGenGTwo{} \\
  & \quad knife $-x$ / fork $+x$ / fork $-y$ & 10 each & 3 / 0 / 4 & \dpGenGTwoSplit{} \\
-G3 Lighting & intensity and colour temperature outside the recorded range & 10 & \textbf{10/10} & \dpGenGThree{} \\
+G3 Lighting & intensity and color temperature outside the recorded range & 10 & \textbf{10/10} & \dpGenGThree{} \\
 G4 Swapped layout & knife right of the fork, each in its own $y$ band & 10 & \textbf{0/10} & \dpGenGFour{} \\
-G5 Instruction & by name / by colour (official runs) & 24 / 26 & 23/24 / 26/26 & \dpGenGFive{} \\
+G5 Instruction & by name / by color (official runs) & 24 / 26 & 23/24 / 26/26 & \dpGenGFive{} \\
 \midrule
 G1--G4 total & & 80 & 42/80 & \dpGenTotal{} \\
 \bottomrule
 \end{tabularx}
-\caption{Generalization test: successes per group. 95\% Wilson intervals (ACT v2): G1 66--93\%, G2 12--41\%,
+\caption{Generalization test: successes per group ($x$ runs sideways along the table, $y$ away from the robot).
+95\% Wilson intervals (ACT v2): G1 66--93\%, G2 12--41\%,
 G3 72--100\%, G4 0--28\%.}
 \label{tab:gentest}
 \end{table}
@@ -431,13 +433,13 @@ evaluation already picks the wording at random. The list and the script that mad
 
 \Needspace{6\baselineskip}
 \paragraph{Results (ACT v2).} \textbf{Appearance generalizes.} Lighting was no problem at all: 10 of 10 succeeded (G3), and it did not matter
-whether the task text named the pieces or used their colours (G5).
+whether the task text named the pieces or used their colors (G5).
 
-\textbf{Position degrades with distance.} If a piece was only a few centimetres outside our data, most episodes still
-worked (G1, 25 of 30), but 4--8\,cm outside, most failed (G2, 7 of 30). Almost every failure looked the same: the
-hand came down where the piece usually lies in the data and grabbed nothing (Fig.~\ref{fig:probe}). The fork
-moved sideways was the hardest case (6 of 10 near, 0 of 10 far), even though it was well within reach, while
-pieces moved towards the robot were the easiest.
+\textbf{Position degrades with distance.} If a piece was only a few centimeters outside our data, most episodes still
+worked (G1, 25 of 30; Table~\ref{tab:gentest} and Fig.~\ref{fig:gen}), but 4--8\,cm outside, most failed (G2, 7 of 30). Almost every failure looked the same: the
+hand came down where the piece usually lies in the data and grabbed nothing (Fig.~\ref{fig:probe}). Moving the
+fork sideways ($+x$) was the hardest case (6 of 10 near, 0 of 10 far), even though it was well within reach, while
+moving it towards the robot ($-y$) was the easiest.
 
 \textbf{The layout is memorized.} Swapping the knife and fork failed every time (G4, 0 of 10; 9 never grasped, 1 dropped). What we found
 interesting is that in 6 of these episodes the policy still put one piece in its correct square, and it never
@@ -481,13 +483,13 @@ therefore between these default configurations rather than between the two metho
 
 We also learned to check what a metric actually measures. The success check ignores height and release, so we
 added our own metrics and asked the TAs to make sure we understood the criterion. Finally, the scripts we wrote
-for dataset versions, training and evaluation let three of us record in parallel on different machines and
+for dataset versions, training and evaluation let us record in parallel on different machines and
 still know where every result came from.
 
 \subsection{Limitations and future work}\label{sec:limits}
 \begin{itemize}
 \item \textbf{The policy remembers positions instead of seeing the pieces.} Since our positions only vary by a
-few centimetres and the actions are absolute joint targets, the policy learned the recorded positions and the
+few centimeters and the actions are absolute joint targets, the policy learned the recorded positions and the
 layout (knife always left of the fork), and it also uses the plate as a landmark. If we did another round, we
 would let both pieces start anywhere in one shared area, swapped about half the time, and always pick up the
 fork first, so the policy has to tell the pieces apart. We would also spread the data more thinly over a wider
@@ -513,18 +515,12 @@ confidence intervals are wide (for example 0--28\% for 0/10).
 \toprule
 Student ID & Tasks & Share \\
 \midrule
-% Task drafts from the project history, to be matched to the IDs below:
-%   pipeline, state machine fixes, v1/v2 recording, training, evaluation, analysis, report (yew02)
-%   v2 recording (3 contributions, 233 episodes) (shem004)
-%   v2 recording (79 episodes), video review (knife released too high) (yuting)
-%   Diffusion Policy training and evaluation
-%   [Advanced] marker-into-tray task: environment, state machine, verifier extension, training, evaluation
-315551006 & \todo{tasks} & \todo{\%} \\
-315552801 & \todo{tasks} & \todo{\%} \\
-315551182 & \todo{tasks} & \todo{\%} \\
-315551005 & \todo{tasks} & \todo{\%} \\
-410264007 & \todo{tasks} & \todo{\%} \\
-314581013 & \todo{tasks} & \todo{\%} \\
+315551006 & Recorded 61\% of the v2 data; Advanced ablation study; oral presentation & 18\% \\
+315552801 & Advanced Level end to end: task, state machine, verifier extension, data, training, evaluation and report & 22\% \\
+315551182 & Entry and Advanced posters & 10\% \\
+315551005 & Entry Level end to end: pipeline, state machine fixes, ACT training and evaluation; report integration & 23\% \\
+410264007 & Data collection; Diffusion Policy training and evaluation; report writing & 15\% \\
+314581013 & Data collection; Entry and Advanced posters & 12\% \\
 \midrule
  & Total & 100\% \\
 \bottomrule
@@ -534,7 +530,6 @@ Student ID & Tasks & Share \\
 % =====================================================================
 \section{Resources}
 % =====================================================================
-\todo{make the Hugging Face repositories public before submission and check the links logged out.}
 \begin{itemize}
 \item Datasets: \url{https://huggingface.co/datasets/phy-ai-11/cutlery-arrangement} (revisions \texttt{v1}, \texttt{v2}).
 \item Diffusion Policy checkpoint (v2, 100k):
@@ -542,7 +537,8 @@ Student ID & Tasks & Share \\
 \item Best checkpoint (ACT v2, 100k): \url{https://huggingface.co/phy-ai-11/cutlery_arrangement_act_v2_s1000_20261213-2022}.
 \input{advanced/resources}
 \item GitHub repository: \url{https://github.com/Yew02/physical-ai26-course-project}.
-\item Training and evaluation logs (W\&B): \url{https://wandb.ai/phy-ai-11/cutlery-arrangement}.
+\item Training and evaluation logs (W\&B): \url{https://wandb.ai/phy-ai-11/cutlery-arrangement} (ACT) and
+\url{https://wandb.ai/phy-ai-11/lerobot} (Diffusion Policy).
 \end{itemize}
 
 \begin{thebibliography}{9}\small
@@ -557,5 +553,6 @@ Student ID & Tasks & Share \\
 
 \appendix
 \input{advanced/reproducibility}
+\input{advanced/ablation}
 
 \end{document}
